@@ -629,10 +629,10 @@ html[data-wl-active="1"] [data-testid="permissions-selector-trigger"][data-wl-pe
   transition: box-shadow 0.2s ease, background 0.2s ease !important;
 }
 html[data-wl-active="1"] [data-wl-perm="turbo"] {
-  color: #fbbf24 !important;
-  background: rgba(245, 158, 11, 0.13) !important;
-  border: 1px solid rgba(245, 158, 11, 0.42) !important;
-  box-shadow: 0 0 10px rgba(245, 158, 11, 0.20) !important;
+  color: #38bdf8 !important;
+  background: rgba(56, 189, 248, 0.14) !important;
+  border: 1px solid rgba(56, 189, 248, 0.44) !important;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.22) !important;
 }
 html[data-wl-active="1"] [data-wl-perm="auto"] {
   color: #34d399 !important;
@@ -645,9 +645,9 @@ html[data-wl-active="1"] [data-wl-perm="default"] {
   border: 1px solid var(--wl-border-strong) !important;
 }
 html[data-wl-active="1"] [data-wl-perm="strict"] {
-  color: #38bdf8 !important;
-  background: rgba(56, 189, 248, 0.12) !important;
-  border: 1px solid rgba(56, 189, 248, 0.38) !important;
+  color: #fb7185 !important;
+  background: rgba(244, 63, 94, 0.12) !important;
+  border: 1px solid rgba(244, 63, 94, 0.38) !important;
 }
 html[data-wl-active="1"] [role="menuitem"][data-wl-perm],
 html[data-wl-active="1"] [role="menuitemradio"][data-wl-perm] {

@@ -415,9 +415,9 @@ export function createGeminiMetricsService(conversationsDir) {
 
     const level = !chat.hasData
       ? 'ok'
-      : chat.usedPct >= 90
+      : chat.usedPct >= 95
       ? 'crit'
-      : chat.usedPct >= 75
+      : chat.usedPct >= 85
       ? 'warn'
       : 'ok';
 
