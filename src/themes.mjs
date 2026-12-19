@@ -502,10 +502,16 @@ html[data-wl-active="1"] a {
   100% { background-position: 200% 50%; }
 }
 
-html[data-wl-active="1"] [data-testid="model-selector-trigger-label"] {
+html[data-wl-active="1"] [data-testid="model-selector-trigger-label"],
+html[data-wl-active="1"] [data-wl-model] {
   overflow: visible !important;
   overflow-x: visible !important;
   overflow-y: visible !important;
+  text-box: normal !important;
+  text-box-trim: none !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  line-height: 1.35 !important;
 }
 
 html[data-wl-active="1"] [data-wl-orch="1"] {
