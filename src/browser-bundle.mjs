@@ -47,7 +47,7 @@ export function buildBrowserBundle({ config, cssText }) {
 
   // Remove stale Settings & Metrics nodes so updated layout and listeners mount cleanly
   try {
-    for (const oldId of ['wl-settings-nav-btn', 'wl-settings-pane', 'wl-metrics-pill', 'wl-metrics-popover']) {
+    for (const oldId of ['wl-settings-nav-btn', 'wl-settings-pane', 'wl-metrics-pill', 'wl-metrics-popover', 'wl-quota-pill', 'wl-quota-popover']) {
       const el = document.getElementById(oldId);
       if (el) el.remove();
     }
@@ -87,7 +87,7 @@ export function buildBrowserBundle({ config, cssText }) {
     root.removeAttribute('data-wl-preset');
     root.removeAttribute('data-wl-running');
     root.removeAttribute('data-wl-doc-hidden');
-    for (const id of ['wl-metrics-pill', 'wl-metrics-popover']) {
+    for (const id of ['wl-metrics-pill', 'wl-metrics-popover', 'wl-quota-pill', 'wl-quota-popover']) {
       const el = document.getElementById(id);
       if (el) el.remove();
     }
@@ -332,7 +332,10 @@ export function buildBrowserBundle({ config, cssText }) {
       pendModels = false;
       if (doLogo) enhanceAntigravityLogo();
       if (doSettings) mountSettingsEntry();
-      if (doModels) tagModelElements();
+      if (doModels) {
+        tagModelElements();
+        captureQuotaFromDom();
+      }
     };
 
     const scheduleFlush = () => {
@@ -482,8 +485,9 @@ export function buildBrowserBundle({ config, cssText }) {
   const onDocClick = (e) => {
     const t = e.target;
     if (!t || !t.closest) return;
-    if (t.closest('#wl-metrics-pill') || t.closest('#wl-metrics-popover')) return;
+    if (t.closest('#wl-metrics-pill') || t.closest('#wl-metrics-popover') || t.closest('#wl-quota-pill') || t.closest('#wl-quota-popover')) return;
     closePopover();
+    closeQuotaPopover();
   };
   document.addEventListener('click', onDocClick, true);
   cleanups.push(() => document.removeEventListener('click', onDocClick, true));
@@ -516,29 +520,34 @@ export function buildBrowserBundle({ config, cssText }) {
       closePopover();
       return;
     }
-    const settingsBtn = document.querySelector('[data-testid="settings-button"]');
-    const settingsRow = settingsBtn && settingsBtn.parentElement ? settingsBtn.parentElement : null;
-
-    if (existing && existing.isConnected && (!settingsRow || existing.parentElement === settingsRow)) {
+    const inputBox = document.getElementById('antigravity.agentSidePanelInputBox');
+    if (!inputBox) return;
+    if (existing && existing.isConnected && inputBox.contains(existing)) {
       if (latestMetrics && latestMetrics.pillHtml && existing.innerHTML !== latestMetrics.pillHtml) {
         existing.innerHTML = latestMetrics.pillHtml;
       }
       return;
     }
+    const modelTrigger = inputBox.querySelector('[data-testid="model-selector-trigger"]');
+    if (!modelTrigger || !modelTrigger.parentElement) return;
 
     let pill = existing;
     if (!pill) {
       pill = document.createElement('div');
       pill.id = 'wl-metrics-pill';
       pill.className = 'wl-metrics-pill';
-      pill.title = 'Memoria del chat';
-      pill.innerHTML = '<span class="wl-dot"></span><span>0%</span>';
-      pill.addEventListener('mouseenter', () => showPopover(pill));
+      pill.title = 'Memoria usada en este chat';
+      pill.innerHTML = '<span class="wl-dot"></span><span>0% memoria</span>';
+      pill.addEventListener('mouseenter', () => {
+        closeQuotaPopover();
+        showPopover(pill);
+      });
       pill.addEventListener('mouseleave', () => {
         if (!pinned) scheduleHidePopover();
       });
       pill.addEventListener('click', (e) => {
         e.stopPropagation();
+        closeQuotaPopover();
         const pop = ensurePopover();
         const visible = pop && pop.getAttribute('data-visible') === '1';
         if (visible && pinned) {
@@ -550,17 +559,12 @@ export function buildBrowserBundle({ config, cssText }) {
       });
     }
 
-    if (settingsRow) {
-      if (pill.parentElement !== settingsRow) {
-        settingsRow.appendChild(pill);
-      }
-    } else {
-      const inputBox = document.getElementById('antigravity.agentSidePanelInputBox');
-      if (!inputBox) return;
-      const modelTrigger = inputBox.querySelector('[data-testid="model-selector-trigger"]');
-      if (!modelTrigger || !modelTrigger.parentElement) return;
-      const hostRow = findComposerFooterRow(inputBox, modelTrigger);
-      if (hostRow && pill.parentElement !== hostRow) {
+    const hostRow = findComposerFooterRow(inputBox, modelTrigger);
+    if (hostRow && pill.parentElement !== hostRow) {
+      const refRight = hostRow.lastElementChild;
+      if (hostRow.children.length >= 2 && refRight && !refRight.contains(modelTrigger) && refRight !== pill) {
+        hostRow.insertBefore(pill, refRight);
+      } else {
         hostRow.appendChild(pill);
       }
     }
@@ -568,6 +572,269 @@ export function buildBrowserBundle({ config, cssText }) {
     if (latestMetrics && latestMetrics.pillHtml && pill.innerHTML !== latestMetrics.pillHtml) {
       pill.innerHTML = latestMetrics.pillHtml;
     }
+  }
+
+  // 4b. Bottom-left Quota Pill & Hover Popover next to Settings (like ChatGPT)
+  const QUOTA_KEY = 'wl_quota_snapshot_v1';
+  let quotaPinned = false;
+  let quotaHideTimer = null;
+  let quotaRefreshing = false;
+
+  function loadQuotaSnapshot() {
+    try {
+      const raw = localStorage.getItem(QUOTA_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && Array.isArray(parsed.groups) && parsed.groups.length > 0 ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveQuotaSnapshot(snap) {
+    try {
+      localStorage.setItem(QUOTA_KEY, JSON.stringify(snap));
+    } catch {}
+  }
+
+  function parseQuotaFromContainer(el) {
+    const text = String(el.innerText || el.textContent || '');
+    if (!/weekly\\s+limit|5h\\s+limit/i.test(text)) return null;
+    const lines = text.split(/\\r?\\n/).map((l) => l.trim()).filter(Boolean);
+    const groups = [];
+    let currentGroup = null;
+    let currentRow = null;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^usage$/i.test(line)) continue;
+      if (/models$/i.test(line) && line.length <= 40) {
+        currentGroup = { name: line, rows: [] };
+        groups.push(currentGroup);
+        currentRow = null;
+        continue;
+      }
+      const limitMatch = line.match(/^(Weekly\\s+limit|5h\\s+limit)$/i);
+      if (limitMatch) {
+        if (!currentGroup) {
+          currentGroup = { name: 'Cuota', rows: [] };
+          groups.push(currentGroup);
+        }
+        currentRow = { label: limitMatch[1], pctLeft: null, resets: '' };
+        currentGroup.rows.push(currentRow);
+        continue;
+      }
+      const pctMatch = line.match(/(\\d{1,3})\\s*%\\s*left/i);
+      if (pctMatch) {
+        if (!currentRow && currentGroup && currentGroup.rows.length > 0) {
+          currentRow = currentGroup.rows[currentGroup.rows.length - 1];
+        }
+        if (currentRow && currentRow.pctLeft === null) {
+          currentRow.pctLeft = Math.max(0, Math.min(100, Number(pctMatch[1])));
+        }
+        continue;
+      }
+      if (/^resets\\s+in/i.test(line) && currentRow) {
+        currentRow.resets = line.replace(/^resets\\s+in\\s*/i, 'Reinicia en ');
+      }
+    }
+    const cleanGroups = groups
+      .map((g) => ({ name: g.name, rows: g.rows.filter((r) => r.pctLeft !== null) }))
+      .filter((g) => g.rows.length > 0);
+    if (cleanGroups.length === 0) return null;
+    return { updatedAt: Date.now(), groups: cleanGroups };
+  }
+
+  function quotaLevel(pctLeft) {
+    if (pctLeft <= 15) return 'crit';
+    if (pctLeft <= 35) return 'warn';
+    return 'ok';
+  }
+
+  function renderQuotaPillHtml(snap) {
+    if (!snap || !snap.groups || snap.groups.length === 0) {
+      return '<span class="wl-dot"></span><span>Cuota</span>';
+    }
+    const gemGroup = snap.groups.find((g) => /gemini/i.test(g.name)) || snap.groups[0];
+    let lowest = 100;
+    for (const r of gemGroup.rows) {
+      if (r.pctLeft < lowest) lowest = r.pctLeft;
+    }
+    const lvl = quotaLevel(lowest);
+    const dotCls = lvl === 'crit' ? 'wl-dot is-crit' : lvl === 'warn' ? 'wl-dot is-warn' : 'wl-dot';
+    return '<span class="' + dotCls + '"></span><span class="wl-val-' + lvl + '">' + lowest + '%</span>';
+  }
+
+  function renderQuotaPopoverHtml(snap) {
+    if (!snap || !snap.groups || snap.groups.length === 0) {
+      return '<div class="wl-card">' +
+        '<div class="wl-card-hdr"><span class="wl-card-title"><span class="wl-dot"></span><span>Cuota restante</span></span></div>' +
+        '<div class="wl-meta-row" style="margin-bottom:0;"><span>Haz clic en este botón para leer tu cuota actual de Antigravity.</span></div>' +
+        '</div>';
+    }
+    const groupsHtml = snap.groups.map((g) => {
+      const rowsHtml = g.rows.map((r) => {
+        const lvl = quotaLevel(r.pctLeft);
+        const labelEs = /weekly/i.test(r.label) ? 'Semanal' : /5h/i.test(r.label) ? 'Límite 5h' : r.label;
+        return '<div class="wl-quota-row">' +
+          '<div class="wl-quota-row-top"><span>' + labelEs + '</span><strong class="wl-val-' + lvl + '">' + r.pctLeft + '% libre</strong></div>' +
+          '<div class="wl-bar-track" style="margin-bottom:0;height:6px;"><div class="wl-bar-fill is-' + lvl + '" style="width:' + Math.max(3, r.pctLeft) + '%"></div></div>' +
+          (r.resets ? '<div class="wl-quota-row-sub">' + r.resets + '</div>' : '') +
+          '</div>';
+      }).join('');
+      return '<div class="wl-quota-group"><div class="wl-quota-gname">' + g.name + '</div>' + rowsHtml + '</div>';
+    }).join('');
+    return '<div class="wl-card">' +
+      '<div class="wl-card-hdr"><span class="wl-card-title"><span class="wl-dot"></span><span>Cuota restante</span></span></div>' +
+      groupsHtml +
+      '<div class="wl-card-footer" style="margin-top:8px;"><span>Antigravity</span><span>Clic para actualizar</span></div>' +
+      '</div>';
+  }
+
+  function ensureQuotaPopover() {
+    let pop = document.getElementById('wl-quota-popover');
+    if (!pop && document.body) {
+      pop = document.createElement('div');
+      pop.id = 'wl-quota-popover';
+      document.body.appendChild(pop);
+      pop.addEventListener('mouseenter', () => {
+        if (quotaHideTimer) { clearTimeout(quotaHideTimer); quotaHideTimer = null; }
+      });
+      pop.addEventListener('mouseleave', () => {
+        if (!quotaPinned) scheduleHideQuotaPopover();
+      });
+    }
+    return pop;
+  }
+
+  function positionQuotaPopover(pill, pop) {
+    if (!pill || !pop) return;
+    const rect = pill.getBoundingClientRect();
+    const vh = window.innerHeight || 800;
+    pop.style.left = '10px';
+    pop.style.bottom = Math.max(10, Math.round(vh - rect.top + 8)) + 'px';
+    pop.style.top = 'auto';
+  }
+
+  function showQuotaPopover(pill) {
+    if (quotaHideTimer) { clearTimeout(quotaHideTimer); quotaHideTimer = null; }
+    closePopover();
+    const pop = ensureQuotaPopover();
+    if (!pop) return;
+    pop.innerHTML = renderQuotaPopoverHtml(loadQuotaSnapshot());
+    positionQuotaPopover(pill, pop);
+    pop.setAttribute('data-visible', '1');
+  }
+
+  function scheduleHideQuotaPopover() {
+    if (quotaHideTimer) clearTimeout(quotaHideTimer);
+    quotaHideTimer = setTimeout(() => {
+      if (!quotaPinned) closeQuotaPopover();
+    }, 170);
+  }
+
+  function closeQuotaPopover() {
+    quotaPinned = false;
+    const pop = document.getElementById('wl-quota-popover');
+    if (pop) pop.removeAttribute('data-visible');
+  }
+
+  function captureQuotaFromDom() {
+    try {
+      const nodes = document.querySelectorAll('[role="menu"], [role="dialog"]');
+      for (const el of nodes) {
+        if (el.id === 'wl-settings-pane') continue;
+        const snap = parseQuotaFromContainer(el);
+        if (snap) {
+          saveQuotaSnapshot(snap);
+          const qPill = document.getElementById('wl-quota-pill');
+          if (qPill) qPill.innerHTML = renderQuotaPillHtml(snap);
+          const qPop = document.getElementById('wl-quota-popover');
+          if (qPop && qPop.getAttribute('data-visible') === '1') {
+            qPop.innerHTML = renderQuotaPopoverHtml(snap);
+          }
+          return snap;
+        }
+      }
+    } catch {}
+    return null;
+  }
+
+  function refreshQuotaFromNativeMenu(pill) {
+    if (quotaRefreshing) return;
+    const modelTrig = document.querySelector('[data-testid="model-selector-trigger"]');
+    if (!modelTrig) return;
+    quotaRefreshing = true;
+    const wasOpen = modelTrig.getAttribute('aria-expanded') === 'true';
+    if (!wasOpen) modelTrig.click();
+    let tries = 0;
+    let clickedUsage = false;
+    const poll = setInterval(() => {
+      tries++;
+      if (!clickedUsage) {
+        const usageItem =
+          document.querySelector('[data-wl-view-usage="1"]') ||
+          Array.from(document.querySelectorAll('[role="menuitem"], [role="menu"] button')).find((el) =>
+            /view\\s*usage/i.test((el.textContent || '').trim())
+          );
+        if (usageItem) {
+          clickedUsage = true;
+          try {
+            usageItem.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }));
+            usageItem.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+            usageItem.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+            usageItem.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+            usageItem.click();
+          } catch {}
+        }
+      }
+      const snap = captureQuotaFromDom();
+      if (snap || tries >= 12) {
+        clearInterval(poll);
+        quotaRefreshing = false;
+        try {
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        } catch {}
+        setTimeout(() => {
+          if (pill && pill.isConnected) showQuotaPopover(pill);
+        }, 80);
+      }
+    }, 110);
+  }
+
+  function mountQuotaPill() {
+    const existing = document.getElementById('wl-quota-pill');
+    if (!cfg.showMetrics) {
+      if (existing) existing.remove();
+      closeQuotaPopover();
+      return;
+    }
+    const settingsBtn = document.querySelector('[data-testid="settings-button"]');
+    const settingsRow = settingsBtn && settingsBtn.parentElement ? settingsBtn.parentElement : null;
+    if (!settingsRow) return;
+    if (existing && existing.isConnected && existing.parentElement === settingsRow) {
+      return;
+    }
+    let pill = existing;
+    if (!pill) {
+      pill = document.createElement('button');
+      pill.type = 'button';
+      pill.id = 'wl-quota-pill';
+      pill.className = 'wl-quota-pill';
+      pill.title = 'Cuota restante (pasa el cursor para ver · clic para actualizar)';
+      pill.innerHTML = renderQuotaPillHtml(loadQuotaSnapshot());
+      pill.addEventListener('mouseenter', () => showQuotaPopover(pill));
+      pill.addEventListener('mouseleave', () => {
+        if (!quotaPinned) scheduleHideQuotaPopover();
+      });
+      pill.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        quotaPinned = true;
+        refreshQuotaFromNativeMenu(pill);
+      });
+    }
+    settingsRow.appendChild(pill);
   }
 
   window.__wl_render_metrics = (payload) => {
@@ -649,7 +916,7 @@ export function buildBrowserBundle({ config, cssText }) {
       '</div>' +
       '<div class="wl-sp-section">Opciones</div>' +
       '<div class="wl-toggle-list">' +
-      toggleRow('showMetrics', 'Indicador de memoria', 'Muestra el % de memoria usada en este chat junto a Settings.', cfg.showMetrics) +
+      toggleRow('showMetrics', 'Memoria y cuota', 'Muestra la memoria del chat junto al modelo y el botón de cuota junto a Settings.', cfg.showMetrics) +
       toggleRow('cleanFont', 'Tipografía limpia', 'Usa Inter / JetBrains Mono para texto y bloques de código.', cfg.cleanFont) +
       '</div>' +
       '</div>'
@@ -854,6 +1121,7 @@ export function buildBrowserBundle({ config, cssText }) {
     enhanceAntigravityLogo();
     tagModelElements();
     mountMetricsPill();
+    mountQuotaPill();
     syncConversationMetrics();
   };
 

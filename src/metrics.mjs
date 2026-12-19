@@ -430,8 +430,8 @@ export function createGeminiMetricsService(conversationsDir) {
       : 'wl-dot';
 
     const pillHtml = chat.hasData
-      ? `<span class="${dotClass}"></span><span class="wl-val-${level}">${chat.usedPct}%</span>`
-      : `<span class="${dotClass}"></span><span>${chat.isRunning ? '…' : '0%'}</span>`;
+      ? `<span class="${dotClass}"></span><span class="wl-val-${level}">${chat.usedPct}% memoria</span>`
+      : `<span class="${dotClass}"></span><span>${chat.isRunning ? '…' : '0% memoria'}</span>`;
 
     const heroHtml = chat.hasData
       ? `<div class="wl-hero-row">
