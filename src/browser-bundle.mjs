@@ -247,16 +247,48 @@ export function buildBrowserBundle({ config, cssText }) {
     }
   }
 
+  const observedTriggers = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
+  let triggerObserver = null;
+  if (typeof MutationObserver !== 'undefined') {
+    triggerObserver = new MutationObserver(() => {
+      if (isEnabled) tagModelElements();
+    });
+    cleanups.push(() => {
+      try { triggerObserver.disconnect(); } catch {}
+    });
+  }
+  function observeTrigger(el) {
+    if (!triggerObserver || !el) return;
+    if (observedTriggers) {
+      if (observedTriggers.has(el)) return;
+      observedTriggers.add(el);
+    }
+    try {
+      triggerObserver.observe(el, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['data-model-label']
+      });
+    } catch {}
+  }
+
   function tagModelElements() {
     try {
       const triggers = document.querySelectorAll('[data-testid="model-selector-trigger"]');
       for (const trig of triggers) {
-        const raw = trig.getAttribute('data-model-label') || trig.textContent || '';
-        const sig = 'm:' + raw;
-        if (trig.__wlSig === sig) continue;
-        trig.__wlSig = sig;
+        observeTrigger(trig);
+        const labelAttr = trig.getAttribute('data-model-label') || '';
+        const textVal = trig.textContent || '';
+        const raw = labelAttr || textVal;
+        const sig = 'm:' + labelAttr + '|' + textVal;
         const kind = classifyModel(raw);
         const hasOrch = /\\borchestrator\\b/i.test(raw);
+        const hasApplied = (!kind || Boolean(trig.querySelector('[data-wl-model="' + kind + '"]'))) &&
+          (!hasOrch || Boolean(trig.querySelector('[data-wl-orch="1"]')));
+        if (trig.__wlSig === sig && hasApplied) continue;
+        trig.__wlSig = sig;
         trig.querySelectorAll('[data-wl-model], [data-wl-orch], [data-wl-effort]').forEach((el) => {
           el.removeAttribute('data-wl-model');
           el.removeAttribute('data-wl-orch');
@@ -276,11 +308,13 @@ export function buildBrowserBundle({ config, cssText }) {
 
       const permTrigs = document.querySelectorAll('[data-testid="permissions-selector-trigger"]');
       for (const pt of permTrigs) {
+        observeTrigger(pt);
         const raw = pt.textContent || '';
         const sig = 'p:' + raw;
-        if (pt.__wlSig === sig) continue;
-        pt.__wlSig = sig;
         const pKind = classifyPermission(raw);
+        const appliedPerm = pt.getAttribute('data-wl-perm') || '';
+        if (pt.__wlSig === sig && appliedPerm === (pKind || '')) continue;
+        pt.__wlSig = sig;
         if (pKind) pt.setAttribute('data-wl-perm', pKind);
         else pt.removeAttribute('data-wl-perm');
       }
@@ -365,6 +399,16 @@ export function buildBrowserBundle({ config, cssText }) {
     const uiObserver = new MutationObserver((muts) => {
       let dirty = false;
       for (const m of muts) {
+        if (
+          isEnabled &&
+          m.target &&
+          m.target.nodeType === 1 &&
+          m.target.closest &&
+          m.target.closest('[data-testid="model-selector-trigger"], [data-testid="permissions-selector-trigger"]')
+        ) {
+          pendModels = true;
+          dirty = true;
+        }
         for (const n of m.addedNodes) {
           if (n.nodeType !== 1) continue;
           if (n.childElementCount === 0 && !n.hasAttribute('role') && !n.hasAttribute('data-testid')) continue;
