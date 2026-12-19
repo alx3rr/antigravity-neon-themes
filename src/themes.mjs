@@ -502,6 +502,12 @@ html[data-wl-active="1"] a {
   100% { background-position: 200% 50%; }
 }
 
+html[data-wl-active="1"] [data-testid="model-selector-trigger-label"] {
+  overflow: visible !important;
+  overflow-x: visible !important;
+  overflow-y: visible !important;
+}
+
 html[data-wl-active="1"] [data-wl-orch="1"] {
   color: #c4b5fd !important;
   font-weight: 600 !important;
