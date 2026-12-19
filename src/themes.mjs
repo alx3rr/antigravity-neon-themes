@@ -34,6 +34,10 @@ export const WORLDLINES = {
       '--wl-heading-bar': '#e0a458',
       '--wl-link': '#818cf8',
       '--wl-glow': '0 8px 30px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.10)',
+      '--wl-send-bg': 'linear-gradient(135deg, #4338ca 0%, #7c3aed 58%, #a855f7 100%)',
+      '--wl-send-border': 'rgba(196, 181, 253, 0.42)',
+      '--wl-send-glow': '0 0 12px rgba(124, 58, 237, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.20)',
+      '--wl-send-hover-glow': '0 0 18px rgba(168, 85, 247, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.28)',
       '--wl-code-bg': 'rgba(14, 16, 28, 0.76)',
       '--wl-radius': '16px',
       '--wl-ok': '#4ade80',
@@ -87,6 +91,10 @@ export const WORLDLINES = {
       '--wl-heading-bar': '#e5a94c',
       '--wl-link': '#9b87f5',
       '--wl-glow': '0 0 24px rgba(217, 70, 239, 0.30), 0 0 12px rgba(0, 240, 255, 0.18)',
+      '--wl-send-bg': 'linear-gradient(135deg, #5b21b6 0%, #9333ea 56%, #c026d3 100%)',
+      '--wl-send-border': 'rgba(216, 180, 254, 0.46)',
+      '--wl-send-glow': '0 0 12px rgba(147, 51, 234, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22)',
+      '--wl-send-hover-glow': '0 0 18px rgba(192, 38, 211, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.30)',
       '--wl-code-bg': 'rgba(18, 15, 38, 0.84)',
       '--wl-radius': '14px',
       '--wl-ok': '#36f9b3',
@@ -140,6 +148,10 @@ export const WORLDLINES = {
       '--wl-heading-bar': '#f59e42',
       '--wl-link': '#f29f74',
       '--wl-glow': '0 8px 28px rgba(0, 0, 0, 0.35), 0 0 24px rgba(245, 158, 66, 0.20)',
+      '--wl-send-bg': 'linear-gradient(135deg, #c2410c 0%, #ea580c 52%, #f59e42 100%)',
+      '--wl-send-border': 'rgba(253, 186, 116, 0.44)',
+      '--wl-send-glow': '0 0 12px rgba(234, 88, 12, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.20)',
+      '--wl-send-hover-glow': '0 0 18px rgba(245, 158, 66, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.28)',
       '--wl-code-bg': 'rgba(20, 15, 16, 0.80)',
       '--wl-radius': '16px',
       '--wl-ok': '#8fd18b',
@@ -571,19 +583,19 @@ html[data-wl-active="1"] [data-wl-view-usage-label="1"] {
   font-weight: 600 !important;
 }
 
-/* Neon Send & Stop buttons (Voice buttons explicitly untouched) */
+/* Send & Stop buttons (matched per theme; Voice buttons explicitly untouched) */
 html[data-wl-active="1"] [id="antigravity.agentSidePanelInputBox"] button[data-testid="input-send-button"],
 html[data-wl-active="1"] [id="antigravity.agentSidePanelInputBox"] button[aria-label^="Send"]:not([data-testid="voice-start-button"]) {
-  background: linear-gradient(135deg, var(--wl-accent), var(--wl-accent-2)) !important;
+  background: var(--wl-send-bg, linear-gradient(135deg, var(--wl-accent), var(--wl-accent-2))) !important;
   color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.28) !important;
-  box-shadow: 0 0 14px var(--wl-accent-soft), 0 0 4px var(--wl-accent) !important;
+  border: 1px solid var(--wl-send-border, rgba(255, 255, 255, 0.28)) !important;
+  box-shadow: var(--wl-send-glow, 0 0 14px var(--wl-accent-soft)) !important;
   transition: transform 0.16s ease, box-shadow 0.2s ease, opacity 0.16s ease !important;
 }
 html[data-wl-active="1"] [id="antigravity.agentSidePanelInputBox"] button[data-testid="input-send-button"]:not(:disabled):hover,
 html[data-wl-active="1"] [id="antigravity.agentSidePanelInputBox"] button[aria-label^="Send"]:not([data-testid="voice-start-button"]):not(:disabled):hover {
-  transform: scale(1.08);
-  box-shadow: 0 0 22px var(--wl-accent), 0 0 10px var(--wl-accent-2) !important;
+  transform: scale(1.06);
+  box-shadow: var(--wl-send-hover-glow, 0 0 20px var(--wl-accent)) !important;
 }
 html[data-wl-active="1"] [id="antigravity.agentSidePanelInputBox"] button[data-testid="input-send-button"]:disabled,
 html[data-wl-active="1"] [id="antigravity.agentSidePanelInputBox"] button[aria-label^="Send"]:not([data-testid="voice-start-button"]):disabled {
