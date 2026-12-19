@@ -22,6 +22,57 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DAEMON_SCRIPT = path.join(__dirname, 'src', 'daemon.mjs');
 const CDP_FLAG = '--remote-debugging-port=0';
 
+const STYLE_RULE_START = '<!-- antigravity-neon-themes:style:start -->';
+const STYLE_RULE_END = '<!-- antigravity-neon-themes:style:end -->';
+const STYLE_RULE_BODY = `${STYLE_RULE_START}
+# Estilo de respuesta
+
+- Escribe en español natural con estilo Codex/GPT: directo, sobrio, claro y sin relleno.
+- Empieza directamente con la respuesta o el resultado en 1–2 frases.
+- Sin frases entusiastas ("¡Listo!", "¡Genial!"), exclamaciones ni emojis.
+- Evita títulos (\`###\`) y separadores (\`---\`) en respuestas simples.
+- Usa listas planas y cortas solo para enumerar cambios concretos u opciones.
+- Usa comillas invertidas para archivos, comandos e identificadores; omite PIDs, hashes o logs salvo que sean necesarios.
+- Amplía paso a paso solo si el usuario lo pide.
+${STYLE_RULE_END}`;
+
+function setupResponseStyleRule(enable) {
+  const cfgDir = path.join(os.homedir(), '.gemini', 'config');
+  const rulePath = path.join(cfgDir, 'GEMINI.md');
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const blockRe = new RegExp(`${esc(STYLE_RULE_START)}[\\s\\S]*?${esc(STYLE_RULE_END)}`, 'g');
+
+  try {
+    const exists = fs.existsSync(rulePath);
+    const current = exists ? fs.readFileSync(rulePath, 'utf8') : '';
+
+    if (enable) {
+      fs.mkdirSync(cfgDir, { recursive: true });
+      let next;
+      if (blockRe.test(current)) {
+        next = current.replace(blockRe, STYLE_RULE_BODY);
+      } else if (
+        current.trim().startsWith('# Estilo de respuesta') &&
+        current.includes('estilo Codex/GPT')
+      ) {
+        next = STYLE_RULE_BODY;
+      } else if (current.trim().length > 0) {
+        next = `${current.trimEnd()}\n\n${STYLE_RULE_BODY}`;
+      } else {
+        next = STYLE_RULE_BODY;
+      }
+      fs.writeFileSync(rulePath, next.trimEnd() + '\n', 'utf8');
+    } else if (exists) {
+      const stripped = current.replace(blockRe, '').replace(/\n{3,}/g, '\n\n').trim();
+      if (!stripped) {
+        fs.unlinkSync(rulePath);
+      } else if (stripped !== current.trim()) {
+        fs.writeFileSync(rulePath, stripped + '\n', 'utf8');
+      }
+    }
+  } catch {}
+}
+
 function getWindowsShortcuts() {
   const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
   return [
@@ -184,6 +235,7 @@ async function cmdInstall(args) {
 
   patchWindowsShortcuts(true);
   setupWindowsAutostart(true);
+  setupResponseStyleRule(true);
   // Remove legacy ~/.antigravity-worldline directory after config migration
   try {
     const legacyDir = getLegacyDataDir();
@@ -213,6 +265,7 @@ async function cmdUninstall() {
   await injectDisabledOnce();
   stopDaemon();
   setupWindowsAutostart(false);
+  setupResponseStyleRule(false);
   patchWindowsShortcuts(false);
   try {
     fs.rmSync(getDataDir(), { recursive: true, force: true });
