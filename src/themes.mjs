@@ -483,46 +483,48 @@ html[data-wl-active="1"] a {
   color: var(--wl-link, var(--wl-accent)) !important;
 }
 
-/* Model colors + lightweight GPU-animated fluorescent Gemini 4 Neon */
-@keyframes wl-neon-flow {
-  0% { background-position: 0% 50%; }
-  100% { background-position: 200% 50%; }
+/* Model colors — refined, native-pro palette (includes Helium & Orchestrator) */
+html[data-wl-active="1"] [data-wl-orch="1"] {
+  color: #c7d2fe !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.01em;
+}
+html[data-wl-active="1"] [data-wl-orch="1"] > [data-wl-model] {
+  opacity: 1 !important;
 }
 
 html[data-wl-active="1"] [data-wl-model="neon"] {
-  background: linear-gradient(90deg, #00f5ff 0%, #ff2e97 35%, #a855f7 68%, #00f5ff 100%) !important;
-  background-size: 200% auto !important;
-  -webkit-background-clip: text !important;
-  background-clip: text !important;
-  color: transparent !important;
-  -webkit-text-fill-color: transparent !important;
-  font-weight: 700 !important;
-  filter: drop-shadow(0 0 6px rgba(0, 245, 255, 0.42));
-  animation: wl-neon-flow 4s linear infinite;
-}
-html[data-wl-active="1"] [data-wl-model="carbon"] {
-  background: linear-gradient(90deg, #94a3b8 0%, #f1f5f9 50%, #5eead4 100%) !important;
+  background: linear-gradient(90deg, #7dd3fc 0%, #a5b4fc 100%) !important;
   -webkit-background-clip: text !important;
   background-clip: text !important;
   color: transparent !important;
   -webkit-text-fill-color: transparent !important;
   font-weight: 600 !important;
-  filter: drop-shadow(0 0 4px rgba(94, 234, 212, 0.28));
 }
-html[data-wl-active="1"] [data-wl-model="argon"] { color: #818cf8 !important; font-weight: 600 !important; }
-html[data-wl-active="1"] [data-wl-model="hydrogen"] { color: #38bdf8 !important; font-weight: 600 !important; }
-html[data-wl-active="1"] [data-wl-model="flash"] { color: #fbbf24 !important; font-weight: 600 !important; }
-html[data-wl-active="1"] [data-wl-model="claude"] { color: #fb923c !important; font-weight: 600 !important; }
-html[data-wl-active="1"] [data-wl-model="gpt"] { color: #34d399 !important; font-weight: 600 !important; }
+html[data-wl-active="1"] [data-wl-model="carbon"] {
+  background: linear-gradient(90deg, #cbd5e1 0%, #99f6e4 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  font-weight: 600 !important;
+}
+html[data-wl-active="1"] [data-wl-model="argon"] { color: #a5b4fc !important; font-weight: 600 !important; }
+html[data-wl-active="1"] [data-wl-model="hydrogen"] { color: #7dd3fc !important; font-weight: 600 !important; }
+html[data-wl-active="1"] [data-wl-model="helium"] { color: #6ee7b7 !important; font-weight: 600 !important; }
+html[data-wl-active="1"] [data-wl-model="flash"] { color: #fcd34d !important; font-weight: 600 !important; }
+html[data-wl-active="1"] [data-wl-model="claude"] { color: #fdba74 !important; font-weight: 600 !important; }
+html[data-wl-active="1"] [data-wl-model="gpt"] { color: #86efac !important; font-weight: 600 !important; }
 
-/* Reasoning Effort Colors (Low / Medium / High / Extra High) */
-html[data-wl-active="1"] [data-wl-effort="low"] { color: #4ade80 !important; font-weight: 600 !important; }
-html[data-wl-active="1"] [data-wl-effort="medium"] { color: #60a5fa !important; font-weight: 600 !important; }
-html[data-wl-active="1"] [data-wl-effort="high"] { color: #f59e0b !important; font-weight: 600 !important; }
-html[data-wl-active="1"] [data-wl-effort="extra-high"] {
-  color: #f43f5e !important;
-  font-weight: 700 !important;
-  filter: drop-shadow(0 0 5px rgba(244, 63, 94, 0.35));
+/* Reasoning Effort Colors (subtle, native-pro) */
+html[data-wl-active="1"] [data-wl-effort="low"] { color: #86efac !important; font-weight: 600 !important; }
+html[data-wl-active="1"] [data-wl-effort="medium"] { color: #93c5fd !important; font-weight: 600 !important; }
+html[data-wl-active="1"] [data-wl-effort="high"] { color: #fcd34d !important; font-weight: 600 !important; }
+html[data-wl-active="1"] [data-wl-effort="extra-high"] { color: #fda4af !important; font-weight: 600 !important; }
+
+/* Native context-usage ring harmonized with theme */
+html[data-wl-active="1"] [data-testid="context-usage-indicator"] {
+  color: var(--wl-accent-2, var(--wl-accent)) !important;
 }
 
 /* View Usage menu item highlight */
@@ -531,14 +533,13 @@ html[data-wl-active="1"] [data-wl-view-usage="1"] {
   margin-top: 2px;
 }
 html[data-wl-active="1"] [data-wl-view-usage="1"]:hover {
-  background: linear-gradient(90deg, rgba(56, 189, 248, 0.16), rgba(168, 85, 247, 0.14)) !important;
+  background: var(--wl-accent-soft) !important;
 }
 html[data-wl-active="1"] [data-wl-view-usage="1"] svg {
-  color: #38bdf8 !important;
-  filter: drop-shadow(0 0 5px rgba(56, 189, 248, 0.45));
+  color: #7dd3fc !important;
 }
 html[data-wl-active="1"] [data-wl-view-usage-label="1"] {
-  background: linear-gradient(90deg, #38bdf8 0%, #a855f7 55%, #ec4899 100%) !important;
+  background: linear-gradient(90deg, #93c5fd 0%, #c4b5fd 100%) !important;
   -webkit-background-clip: text !important;
   background-clip: text !important;
   color: transparent !important;
@@ -644,18 +645,21 @@ ${presetExtra}
 .wl-metrics-pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 3px 10px;
-  margin-left: 8px;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  margin-left: 6px;
   border-radius: 999px;
   background: var(--wl-surface-2);
   border: 1px solid var(--wl-border);
   color: var(--wl-text-muted);
-  font-size: 11.5px;
-  line-height: 1.3;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
 }
 .wl-metrics-pill:hover {
@@ -695,12 +699,12 @@ ${presetExtra}
 #wl-metrics-popover {
   position: fixed;
   z-index: 999999;
-  width: 356px;
-  max-width: calc(100vw - 24px);
+  width: 264px;
+  max-width: calc(100vw - 20px);
   opacity: 0;
   pointer-events: none;
   transform: translateY(6px);
-  transition: opacity 0.16s ease, transform 0.16s ease;
+  transition: opacity 0.15s ease, transform 0.15s ease;
 }
 #wl-metrics-popover[data-visible="1"] {
   opacity: 1;

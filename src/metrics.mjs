@@ -408,8 +408,7 @@ export function createGeminiMetricsService(conversationsDir) {
 
   function buildPayload(cascadeId, gadgetCode = 'FG-010') {
     const chat = readCurrentChat(cascadeId);
-    const weekly = readWeeklySummary(cascadeId, chat.stamp || '');
-    const cacheKey = `${cascadeId || ''}|${gadgetCode}|${chat.stamp || ''}|${weekly.ts}`;
+    const cacheKey = `${cascadeId || ''}|${gadgetCode}|${chat.stamp || ''}`;
     if (lastPayloadCache.key === cacheKey && lastPayloadCache.payload) {
       return lastPayloadCache.payload;
     }
@@ -431,84 +430,37 @@ export function createGeminiMetricsService(conversationsDir) {
       : 'wl-dot';
 
     const pillHtml = chat.hasData
-      ? `<span class="${dotClass}"></span>` +
-        `<span>${chat.tps} tok/s</span>` +
-        `<span class="wl-sep">·</span>` +
-        `<span class="wl-val-${level}">${chat.freePct}% libre</span>` +
-        `<span class="wl-sep">·</span>` +
-        `<span>Gemini</span>`
-      : `<span class="${dotClass}"></span><span>${chat.isRunning ? 'Generando…' : 'Gemini listo'}</span>`;
-
-    const daysHtml = weekly.days
-      .map((d) => `<span class="${d.isToday ? 'is-today' : ''}">${d.label}</span>`)
-      .join('');
-
-    const modelsHtml =
-      weekly.topModels.length > 0
-        ? `<div class="wl-models-list">${weekly.topModels
-            .map(
-              (m) =>
-                `<div class="wl-model-row"><span>${escapeHtml(m.model)}</span><strong>${fmtTok(m.tokens)} tok</strong></div>`
-            )
-            .join('')}</div>`
-        : '';
+      ? `<span class="${dotClass}"></span><span class="wl-val-${level}">${chat.usedPct}%</span>`
+      : `<span class="${dotClass}"></span><span>${chat.isRunning ? '…' : '0%'}</span>`;
 
     const heroHtml = chat.hasData
       ? `<div class="wl-hero-row">
-           <span class="wl-hero-pct wl-val-${level}">${chat.freePct}%</span>
-           <span class="wl-hero-sub">memoria libre en este chat</span>
+           <span class="wl-hero-pct wl-val-${level}">${chat.usedPct}%</span>
+           <span class="wl-hero-sub">usado · ${chat.freePct}% libre</span>
          </div>
          <div class="wl-bar-track">
-           <div class="wl-bar-fill is-${level}" style="width:${Math.max(4, chat.freePct)}%"></div>
+           <div class="wl-bar-fill is-${level}" style="width:${Math.max(3, chat.usedPct)}%"></div>
          </div>
-         <div class="wl-meta-row">
-           <span>${chat.usedPct}% usado (${fmtTok(chat.ctxUsed)})</span>
-           <span>Quedan ${fmtTok(chat.remainCtx)} / ${fmtTok(chat.contextLimit)}</span>
-         </div>
-         <div class="wl-stats-grid">
-           <div class="wl-stat-box">
-             <div class="wl-stat-lbl">Velocidad</div>
-             <div class="wl-stat-val">${chat.tps} t/s</div>
-           </div>
-           <div class="wl-stat-box">
-             <div class="wl-stat-lbl">Generado</div>
-             <div class="wl-stat-val">${fmtTok(chat.lastOut)}</div>
-           </div>
-           <div class="wl-stat-box">
-             <div class="wl-stat-lbl">Caché</div>
-             <div class="wl-stat-val wl-val-ok">${chat.cacheRate}%</div>
-           </div>
+         <div class="wl-meta-row" style="margin-bottom:0;">
+           <span>${fmtTok(chat.ctxUsed)} / ${fmtTok(chat.contextLimit)}</span>
+           <span>Quedan ${fmtTok(chat.remainCtx)}</span>
          </div>`
       : `<div class="wl-hero-row">
-           <span class="wl-hero-pct wl-val-ok">100%</span>
-           <span class="wl-hero-sub">chat nuevo · sin consumo aún</span>
+           <span class="wl-hero-pct wl-val-ok">0%</span>
+           <span class="wl-hero-sub">usado · 100% libre</span>
          </div>
-         <div class="wl-bar-track"><div class="wl-bar-fill is-ok" style="width:100%"></div></div>
-         <div class="wl-meta-row"><span>Solo modelos Gemini</span><span>Envía un mensaje para medir</span></div>`;
+         <div class="wl-bar-track"><div class="wl-bar-fill is-ok" style="width:2%"></div></div>
+         <div class="wl-meta-row" style="margin-bottom:0;"><span>Chat nuevo</span><span>Sin consumo aún</span></div>`;
 
     const popoverHtml = `<div class="wl-card">
       <div class="wl-card-hdr">
         <span class="wl-card-title">
           <span class="${dotClass}"></span>
-          <span>${escapeHtml(chat.hasData ? chat.modelName : 'Antigravity · Gemini')}</span>
+          <span>Memoria del chat</span>
         </span>
         <span class="wl-div-badge">${escapeHtml(gadgetCode)}</span>
       </div>
       ${heroHtml}
-      <div class="wl-chart-box">
-        <div class="wl-chart-hdr">
-          <strong>Actividad Gemini (7 días)</strong>
-          <span>Total: ${fmtTok(weekly.totalTokens)} tok</span>
-        </div>
-        ${buildWeeklyChartSvg(weekly.days)}
-        <div class="wl-chart-days">${daysHtml}</div>
-        <div class="wl-pace-note">Hoy: ${fmtTok(weekly.todayTokens)} tok · Media: ${fmtTok(weekly.avgPerDay)} tok/día</div>
-        ${modelsHtml}
-      </div>
-      <div class="wl-card-footer">
-        <span>Solo modelos Gemini</span>
-        <span>Clic para fijar</span>
-      </div>
     </div>`;
 
     const payload = {

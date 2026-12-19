@@ -56,6 +56,7 @@ export function buildBrowserBundle({ config, cssText }) {
       el.removeAttribute('data-wl-hidden');
     });
     document.querySelectorAll('[data-wl-nav-bound="1"]').forEach((el) => el.removeAttribute('data-wl-nav-bound'));
+    document.querySelectorAll('[data-testid="model-selector-trigger"], [data-testid="permissions-selector-trigger"]').forEach((el) => { delete el.__wlSig; });
   } catch {}
 
   // Clean any leftover DOM artifacts from previously uninstalled third-party themes
@@ -90,12 +91,14 @@ export function buildBrowserBundle({ config, cssText }) {
       const el = document.getElementById(id);
       if (el) el.remove();
     }
-    document.querySelectorAll('[data-wl-model], [data-wl-effort], [data-wl-perm], [data-wl-view-usage], [data-wl-view-usage-label]').forEach((el) => {
+    document.querySelectorAll('[data-wl-model], [data-wl-orch], [data-wl-effort], [data-wl-perm], [data-wl-view-usage], [data-wl-view-usage-label]').forEach((el) => {
       el.removeAttribute('data-wl-model');
+      el.removeAttribute('data-wl-orch');
       el.removeAttribute('data-wl-effort');
       el.removeAttribute('data-wl-perm');
       el.removeAttribute('data-wl-view-usage');
       el.removeAttribute('data-wl-view-usage-label');
+      delete el.__wlSig;
     });
     document.querySelectorAll('svg[data-wl-logo-enhanced="1"]').forEach((svg) => {
       if (svg.dataset.wlOrigSvg) svg.innerHTML = svg.dataset.wlOrigSvg;
@@ -181,6 +184,7 @@ export function buildBrowserBundle({ config, cssText }) {
     if (/gemini\\s*\\d*(?:\\.\\d+)?\\s*carbon/i.test(t)) return 'carbon';
     if (/gemini\\s*\\d*(?:\\.\\d+)?\\s*argon/i.test(t)) return 'argon';
     if (/gemini\\s*\\d*(?:\\.\\d+)?\\s*hydrogen/i.test(t)) return 'hydrogen';
+    if (/gemini\\s*\\d*(?:\\.\\d+)?\\s*helium/i.test(t)) return 'helium';
     if (/gemini\\s*\\d*(?:\\.\\d+)?\\s*flash/i.test(t)) return 'flash';
     if (/claude/i.test(t)) return 'claude';
     if (/\\bgpt\\b/i.test(t)) return 'gpt';
@@ -239,10 +243,16 @@ export function buildBrowserBundle({ config, cssText }) {
         if (trig.__wlSig === sig) continue;
         trig.__wlSig = sig;
         const kind = classifyModel(raw);
-        trig.querySelectorAll('[data-wl-model], [data-wl-effort]').forEach((el) => {
+        const hasOrch = /\\borchestrator\\b/i.test(raw);
+        trig.querySelectorAll('[data-wl-model], [data-wl-orch], [data-wl-effort]').forEach((el) => {
           el.removeAttribute('data-wl-model');
+          el.removeAttribute('data-wl-orch');
           el.removeAttribute('data-wl-effort');
         });
+        const labelHost = trig.querySelector('[data-testid="model-selector-trigger-label"]') || trig;
+        if (hasOrch) {
+          labelHost.setAttribute('data-wl-orch', '1');
+        }
         if (kind) {
           const targetSpan = findModelLabelSpan(trig, trig);
           targetSpan.setAttribute('data-wl-model', kind);
@@ -267,11 +277,13 @@ export function buildBrowserBundle({ config, cssText }) {
         const sig = 'i:' + txt;
         if (item.__wlSig === sig) continue;
         item.__wlSig = sig;
-        item.querySelectorAll('[data-wl-model], [data-wl-effort], [data-wl-view-usage-label]').forEach((el) => {
+        item.querySelectorAll('[data-wl-model], [data-wl-orch], [data-wl-effort], [data-wl-view-usage-label]').forEach((el) => {
           el.removeAttribute('data-wl-model');
+          el.removeAttribute('data-wl-orch');
           el.removeAttribute('data-wl-effort');
           el.removeAttribute('data-wl-view-usage-label');
         });
+        item.removeAttribute('data-wl-orch');
         item.removeAttribute('data-wl-view-usage');
         item.removeAttribute('data-wl-perm');
 
@@ -289,6 +301,9 @@ export function buildBrowserBundle({ config, cssText }) {
         }
 
         const kind = classifyModel(txt);
+        if (/\\borchestrator\\b/i.test(txt)) {
+          item.setAttribute('data-wl-orch', '1');
+        }
         if (kind) {
           const labelEl = findModelLabelSpan(item, item);
           labelEl.setAttribute('data-wl-model', kind);
@@ -428,11 +443,13 @@ export function buildBrowserBundle({ config, cssText }) {
   function positionPopover(pill, pop) {
     if (!pill || !pop) return;
     const rect = pill.getBoundingClientRect();
-    const popW = pop.offsetWidth || 356;
+    const popW = pop.offsetWidth || 264;
     const vw = window.innerWidth || 1280;
     const vh = window.innerHeight || 800;
-    const left = Math.max(12, Math.min(Math.round(rect.left + rect.width / 2 - popW / 2), vw - popW - 12));
-    const bottom = Math.max(12, Math.round(vh - rect.top + 10));
+    const left = rect.left < 320
+      ? Math.max(10, Math.min(Math.round(rect.left - (popW - rect.width)), vw - popW - 10))
+      : Math.max(10, Math.min(Math.round(rect.left + rect.width / 2 - popW / 2), vw - popW - 10));
+    const bottom = Math.max(10, Math.round(vh - rect.top + 8));
     pop.style.left = left + 'px';
     pop.style.bottom = bottom + 'px';
     pop.style.top = 'auto';
@@ -499,23 +516,23 @@ export function buildBrowserBundle({ config, cssText }) {
       closePopover();
       return;
     }
-    if (existing && existing.isConnected) {
+    const settingsBtn = document.querySelector('[data-testid="settings-button"]');
+    const settingsRow = settingsBtn && settingsBtn.parentElement ? settingsBtn.parentElement : null;
+
+    if (existing && existing.isConnected && (!settingsRow || existing.parentElement === settingsRow)) {
       if (latestMetrics && latestMetrics.pillHtml && existing.innerHTML !== latestMetrics.pillHtml) {
         existing.innerHTML = latestMetrics.pillHtml;
       }
       return;
     }
-    const inputBox = document.getElementById('antigravity.agentSidePanelInputBox');
-    if (!inputBox) return;
-    const modelTrigger = inputBox.querySelector('[data-testid="model-selector-trigger"]');
-    if (!modelTrigger || !modelTrigger.parentElement) return;
 
     let pill = existing;
     if (!pill) {
       pill = document.createElement('div');
       pill.id = 'wl-metrics-pill';
       pill.className = 'wl-metrics-pill';
-      pill.innerHTML = '<span class="wl-dot"></span><span>Gemini listo</span>';
+      pill.title = 'Memoria del chat';
+      pill.innerHTML = '<span class="wl-dot"></span><span>0%</span>';
       pill.addEventListener('mouseenter', () => showPopover(pill));
       pill.addEventListener('mouseleave', () => {
         if (!pinned) scheduleHidePopover();
@@ -533,16 +550,17 @@ export function buildBrowserBundle({ config, cssText }) {
       });
     }
 
-    const hostRow = findComposerFooterRow(inputBox, modelTrigger);
-    if (hostRow && pill.parentElement !== hostRow) {
-      if (hostRow.children.length >= 2 && !hostRow.contains(modelTrigger.closest('button') === hostRow.lastElementChild ? null : null)) {
-        const refRight = hostRow.lastElementChild;
-        if (refRight && !refRight.contains(modelTrigger) && hostRow.children.length >= 2 && refRight !== pill) {
-          hostRow.insertBefore(pill, refRight);
-        } else {
-          hostRow.appendChild(pill);
-        }
-      } else {
+    if (settingsRow) {
+      if (pill.parentElement !== settingsRow) {
+        settingsRow.appendChild(pill);
+      }
+    } else {
+      const inputBox = document.getElementById('antigravity.agentSidePanelInputBox');
+      if (!inputBox) return;
+      const modelTrigger = inputBox.querySelector('[data-testid="model-selector-trigger"]');
+      if (!modelTrigger || !modelTrigger.parentElement) return;
+      const hostRow = findComposerFooterRow(inputBox, modelTrigger);
+      if (hostRow && pill.parentElement !== hostRow) {
         hostRow.appendChild(pill);
       }
     }
@@ -613,7 +631,7 @@ export function buildBrowserBundle({ config, cssText }) {
 
     return (
       '<h2 class="wl-sp-title"><span class="wl-dot"></span><span>Antigravity · Neon Themes</span> <span class="wl-div-badge">' + (isEnabled ? activeWl.code : 'OFF') + '</span></h2>' +
-      '<p class="wl-sp-sub">Personaliza la apariencia de Antigravity y el medidor de tokens Gemini al instante.</p>' +
+      '<p class="wl-sp-sub">Personaliza la apariencia de Antigravity y el indicador de memoria del chat.</p>' +
       '<div class="wl-toggle-row wl-master-card" data-on="' + (isEnabled ? '1' : '0') + '">' +
       '<div><div class="wl-toggle-title">Activar Antigravity · Neon Themes <span class="wl-status-pill" data-on="' + (isEnabled ? '1' : '0') + '">' + (isEnabled ? 'ACTIVO' : 'PREDETERMINADO') + '</span></div>' +
       '<div class="wl-toggle-desc">Apágalo para volver al aspecto predeterminado de Antigravity al instante sin desinstalar nada.</div></div>' +
@@ -631,7 +649,7 @@ export function buildBrowserBundle({ config, cssText }) {
       '</div>' +
       '<div class="wl-sp-section">Opciones</div>' +
       '<div class="wl-toggle-list">' +
-      toggleRow('showMetrics', 'Barra de tokens Gemini', 'Muestra memoria libre del chat y gráfica semanal de los modelos Gemini.', cfg.showMetrics) +
+      toggleRow('showMetrics', 'Indicador de memoria', 'Muestra el % de memoria usada en este chat junto a Settings.', cfg.showMetrics) +
       toggleRow('cleanFont', 'Tipografía limpia', 'Usa Inter / JetBrains Mono para texto y bloques de código.', cfg.cleanFont) +
       '</div>' +
       '</div>'
