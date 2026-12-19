@@ -415,9 +415,9 @@ export function createGeminiMetricsService(conversationsDir) {
 
     const level = !chat.hasData
       ? 'ok'
-      : chat.usedPct >= 95
-      ? 'crit'
       : chat.usedPct >= 85
+      ? 'crit'
+      : chat.usedPct >= 70
       ? 'warn'
       : 'ok';
 
@@ -430,8 +430,8 @@ export function createGeminiMetricsService(conversationsDir) {
       : 'wl-dot';
 
     const pillHtml = chat.hasData
-      ? `<span class="${dotClass}"></span><span class="wl-val-${level}">${chat.usedPct}% memoria</span>`
-      : `<span class="${dotClass}"></span><span>${chat.isRunning ? '…' : '0% memoria'}</span>`;
+      ? `<span class="${dotClass}"></span><span class="wl-val-${level}">${chat.usedPct}% usada</span>`
+      : `<span class="${dotClass}"></span><span>${chat.isRunning ? '…' : '0% usada'}</span>`;
 
     const heroHtml = chat.hasData
       ? `<div class="wl-hero-row">
