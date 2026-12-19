@@ -814,6 +814,11 @@ ${presetExtra}
   color: var(--wl-text-muted);
   margin-top: 2px;
 }
+html[data-wl-quota-probe="1"] [role="menu"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: none !important;
+}
 
 .wl-card {
   background: var(--wl-surface);

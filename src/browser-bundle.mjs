@@ -80,6 +80,7 @@ export function buildBrowserBundle({ config, cssText }) {
   const isEnabled = cfg.enabled !== false;
   const root = document.documentElement;
   root.removeAttribute('data-wl-animated-bg');
+  root.removeAttribute('data-wl-quota-probe');
   const cleanups = [];
 
   const resetVisualModAttributes = () => {
@@ -87,6 +88,7 @@ export function buildBrowserBundle({ config, cssText }) {
     root.removeAttribute('data-wl-preset');
     root.removeAttribute('data-wl-running');
     root.removeAttribute('data-wl-doc-hidden');
+    root.removeAttribute('data-wl-quota-probe');
     for (const id of ['wl-metrics-pill', 'wl-metrics-popover', 'wl-quota-pill', 'wl-quota-popover']) {
       const el = document.getElementById(id);
       if (el) el.remove();
@@ -496,6 +498,7 @@ export function buildBrowserBundle({ config, cssText }) {
   }
 
   const onDocClick = (e) => {
+    if (quotaRefreshing) return;
     const t = e.target;
     if (!t || !t.closest) return;
     if (t.closest('#wl-metrics-pill') || t.closest('#wl-metrics-popover') || t.closest('#wl-quota-pill') || t.closest('#wl-quota-popover')) return;
@@ -679,11 +682,13 @@ export function buildBrowserBundle({ config, cssText }) {
     );
   }
 
-  function renderQuotaPopoverHtml(snap) {
+  let lastQuotaProbeAt = 0;
+
+  function renderQuotaPopoverHtml(snap, loading = false) {
     if (!snap || !snap.groups || snap.groups.length === 0) {
       return '<div class="wl-card">' +
         '<div class="wl-card-hdr"><span class="wl-card-title"><span class="wl-dot"></span><span>Cuota restante</span></span></div>' +
-        '<div class="wl-meta-row" style="margin-bottom:0;"><span>Haz clic en este botón para leer tu cuota actual de Antigravity.</span></div>' +
+        '<div class="wl-meta-row" style="margin-bottom:0;"><span>' + (loading ? 'Actualizando cuota...' : 'Cargando cuota...') + '</span></div>' +
         '</div>';
     }
     const groupsHtml = snap.groups.map((g) => {
@@ -701,7 +706,6 @@ export function buildBrowserBundle({ config, cssText }) {
     return '<div class="wl-card">' +
       '<div class="wl-card-hdr"><span class="wl-card-title"><span class="wl-dot"></span><span>Cuota restante</span></span></div>' +
       groupsHtml +
-      '<div class="wl-card-footer" style="margin-top:8px;"><span>Antigravity</span><span>Clic para actualizar</span></div>' +
       '</div>';
   }
 
@@ -730,14 +734,19 @@ export function buildBrowserBundle({ config, cssText }) {
     pop.style.top = 'auto';
   }
 
-  function showQuotaPopover(pill) {
+  function showQuotaPopover(pill, allowRefresh = true) {
     if (quotaHideTimer) { clearTimeout(quotaHideTimer); quotaHideTimer = null; }
     closePopover();
     const pop = ensureQuotaPopover();
     if (!pop) return;
-    pop.innerHTML = renderQuotaPopoverHtml(loadQuotaSnapshot());
+    const snap = loadQuotaSnapshot();
+    const needRefresh = allowRefresh && (!snap || Date.now() - lastQuotaProbeAt > 15000);
+    pop.innerHTML = renderQuotaPopoverHtml(snap, needRefresh);
     positionQuotaPopover(pill, pop);
     pop.setAttribute('data-visible', '1');
+    if (needRefresh) {
+      refreshQuotaFromNativeMenu(pill);
+    }
   }
 
   function scheduleHideQuotaPopover() {
@@ -776,9 +785,12 @@ export function buildBrowserBundle({ config, cssText }) {
 
   function refreshQuotaFromNativeMenu(pill) {
     if (quotaRefreshing) return;
+    if (document.querySelector('[role="menu"]')) return;
     const modelTrig = document.querySelector('[data-testid="model-selector-trigger"]');
     if (!modelTrig) return;
     quotaRefreshing = true;
+    lastQuotaProbeAt = Date.now();
+    root.setAttribute('data-wl-quota-probe', '1');
     const wasOpen = modelTrig.getAttribute('aria-expanded') === 'true';
     if (!wasOpen) modelTrig.click();
     let tries = 0;
@@ -803,18 +815,27 @@ export function buildBrowserBundle({ config, cssText }) {
         }
       }
       const snap = captureQuotaFromDom();
-      if (snap || tries >= 12) {
+      if (snap || tries >= 14) {
         clearInterval(poll);
-        quotaRefreshing = false;
         try {
           document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         } catch {}
         setTimeout(() => {
-          if (pill && pill.isConnected) showQuotaPopover(pill);
-        }, 80);
+          root.removeAttribute('data-wl-quota-probe');
+          quotaRefreshing = false;
+          const qPop = document.getElementById('wl-quota-popover');
+          if (qPop && qPop.getAttribute('data-visible') === '1') {
+            qPop.innerHTML = renderQuotaPopoverHtml(snap || loadQuotaSnapshot(), false);
+            if (pill && pill.isConnected) positionQuotaPopover(pill, qPop);
+          }
+        }, 50);
       }
-    }, 110);
+    }, 90);
+    cleanups.push(() => {
+      clearInterval(poll);
+      root.removeAttribute('data-wl-quota-probe');
+    });
   }
 
   function mountQuotaPill() {
@@ -836,17 +857,23 @@ export function buildBrowserBundle({ config, cssText }) {
       pill.type = 'button';
       pill.id = 'wl-quota-pill';
       pill.className = 'wl-quota-pill';
-      pill.title = 'Cuota restante (pasa el cursor para ver · clic para actualizar)';
+      pill.title = 'Cuota restante';
       pill.innerHTML = renderQuotaPillHtml(loadQuotaSnapshot());
-      pill.addEventListener('mouseenter', () => showQuotaPopover(pill));
+      pill.addEventListener('mouseenter', () => showQuotaPopover(pill, true));
       pill.addEventListener('mouseleave', () => {
         if (!quotaPinned) scheduleHideQuotaPopover();
       });
       pill.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        quotaPinned = true;
-        refreshQuotaFromNativeMenu(pill);
+        const pop = ensureQuotaPopover();
+        const visible = pop && pop.getAttribute('data-visible') === '1';
+        if (visible && quotaPinned) {
+          closeQuotaPopover();
+        } else {
+          quotaPinned = true;
+          showQuotaPopover(pill, false);
+        }
       });
     }
     settingsRow.appendChild(pill);
