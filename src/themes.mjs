@@ -359,6 +359,7 @@ html[data-wl-active="1"] [data-testid="title-menu-bar"] {
   -webkit-backdrop-filter: none !important;
 }
 
+html[data-wl-active="1"] [data-testid="app-logo-menu-trigger"] svg[data-wl-logo-enhanced="1"],
 html[data-wl-active="1"] [data-testid="app-icon-new-conversation-button"] svg[data-wl-logo-enhanced="1"] {
   filter: drop-shadow(0 0 6px rgba(59, 130, 246, 0.38));
 }
@@ -740,27 +741,32 @@ ${presetExtra}
 .wl-quota-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 9px;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   margin-left: 6px;
   border-radius: 999px;
   background: var(--wl-surface-2);
   border: 1px solid var(--wl-border);
-  color: var(--wl-text-muted);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
   cursor: pointer;
   user-select: none;
-  white-space: nowrap;
   flex-shrink: 0;
-  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+.wl-quota-pill svg {
+  display: block;
+  filter: drop-shadow(0 0 5px rgba(96, 165, 250, 0.45));
+  transition: transform 0.18s ease, filter 0.18s ease;
 }
 .wl-quota-pill:hover {
   border-color: var(--wl-border-strong);
-  color: var(--wl-text);
   background: var(--wl-surface-hover);
+  box-shadow: 0 0 12px var(--wl-accent-soft);
+}
+.wl-quota-pill:hover svg {
+  transform: scale(1.12);
+  filter: drop-shadow(0 0 8px rgba(192, 132, 252, 0.65));
 }
 .wl-quota-group {
   margin-top: 8px;

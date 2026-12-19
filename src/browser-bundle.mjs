@@ -135,7 +135,7 @@ export function buildBrowserBundle({ config, cssText }) {
   // 1a. Enhance top-left Antigravity vector logo with authentic rainbow gradient
   function enhanceAntigravityLogo() {
     try {
-      const svgs = document.querySelectorAll('button[data-testid="app-icon-new-conversation-button"] svg');
+      const svgs = document.querySelectorAll('button[data-testid="app-logo-menu-trigger"] svg, button[data-testid="app-icon-new-conversation-button"] svg');
       for (const svg of svgs) {
         if (svg.getAttribute('data-wl-logo-enhanced') === '1') continue;
         const paths = Array.from(svg.querySelectorAll('path'))
@@ -222,6 +222,17 @@ export function buildBrowserBundle({ config, cssText }) {
     return fallbackEl;
   }
 
+  function tagOrchestratorLabels(container) {
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const val = (node.nodeValue || '').trim();
+      if (/^orchestrator$/i.test(val) && node.parentElement && !node.parentElement.hasAttribute('data-wl-model')) {
+        node.parentElement.setAttribute('data-wl-orch', '1');
+      }
+    }
+  }
+
   function tagEffortLabels(container) {
     const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
@@ -257,6 +268,7 @@ export function buildBrowserBundle({ config, cssText }) {
           const targetSpan = findModelLabelSpan(trig, trig);
           targetSpan.setAttribute('data-wl-model', kind);
         }
+        tagOrchestratorLabels(trig);
         tagEffortLabels(trig);
       }
 
@@ -311,6 +323,7 @@ export function buildBrowserBundle({ config, cssText }) {
           const pKind = classifyPermission(txt);
           if (pKind) item.setAttribute('data-wl-perm', pKind);
         }
+        tagOrchestratorLabels(item);
         tagEffortLabels(item);
       }
     } catch {}
@@ -370,8 +383,8 @@ export function buildBrowserBundle({ config, cssText }) {
           }
           if (
             isEnabled &&
-            ((n.matches && n.matches('[data-testid="app-icon-new-conversation-button"]')) ||
-              (n.querySelector && n.querySelector('[data-testid="app-icon-new-conversation-button"]')))
+            ((n.matches && n.matches('[data-testid="app-logo-menu-trigger"], [data-testid="app-icon-new-conversation-button"]')) ||
+              (n.querySelector && n.querySelector('[data-testid="app-logo-menu-trigger"], [data-testid="app-icon-new-conversation-button"]')))
           ) {
             pendLogo = true;
             dirty = true;
@@ -650,18 +663,20 @@ export function buildBrowserBundle({ config, cssText }) {
     return 'ok';
   }
 
-  function renderQuotaPillHtml(snap) {
-    if (!snap || !snap.groups || snap.groups.length === 0) {
-      return '<span class="wl-dot"></span><span>Cuota</span>';
-    }
-    const gemGroup = snap.groups.find((g) => /gemini/i.test(g.name)) || snap.groups[0];
-    let lowest = 100;
-    for (const r of gemGroup.rows) {
-      if (r.pctLeft < lowest) lowest = r.pctLeft;
-    }
-    const lvl = quotaLevel(lowest);
-    const dotCls = lvl === 'crit' ? 'wl-dot is-crit' : lvl === 'warn' ? 'wl-dot is-warn' : 'wl-dot';
-    return '<span class="' + dotCls + '"></span><span class="wl-val-' + lvl + '">' + lowest + '%</span>';
+  function renderQuotaPillHtml() {
+    return (
+      '<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">' +
+      '<defs>' +
+      '<linearGradient id="wl-gemini-spark-grad" x1="0%" y1="0%" x2="100%" y2="100%">' +
+      '<stop offset="0%" stop-color="#38bdf8"/>' +
+      '<stop offset="48%" stop-color="#818cf8"/>' +
+      '<stop offset="78%" stop-color="#c084fc"/>' +
+      '<stop offset="100%" stop-color="#f472b6"/>' +
+      '</linearGradient>' +
+      '</defs>' +
+      '<path fill="url(#wl-gemini-spark-grad)" d="M12 1.5C12.35 7.45 16.55 11.65 22.5 12C16.55 12.35 12.35 16.55 12 22.5C11.65 16.55 7.45 12.35 1.5 12C7.45 11.65 11.65 7.45 12 1.5Z"/>' +
+      '</svg>'
+    );
   }
 
   function renderQuotaPopoverHtml(snap) {
