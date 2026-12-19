@@ -761,7 +761,7 @@ ${presetExtra}
   border-radius: 999px;
   background: var(--wl-surface-2);
   border: 1px solid var(--wl-border);
-  cursor: pointer;
+  cursor: default;
   user-select: none;
   flex-shrink: 0;
   transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
@@ -813,11 +813,6 @@ ${presetExtra}
   font-size: 10px;
   color: var(--wl-text-muted);
   margin-top: 2px;
-}
-html[data-wl-quota-probe="1"] [role="menu"] {
-  opacity: 0 !important;
-  pointer-events: none !important;
-  transition: none !important;
 }
 
 .wl-card {

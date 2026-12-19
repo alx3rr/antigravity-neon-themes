@@ -413,10 +413,11 @@ export function buildBrowserBundle({ config, cssText }) {
     }
   }
 
-  // 2. Escape closes metrics popover
+  // 2. Escape closes popovers
   const onKeyDown = (e) => {
     if (e.key === 'Escape') {
       closePopover();
+      closeQuotaPopover();
     }
   };
   window.addEventListener('keydown', onKeyDown, true);
@@ -498,7 +499,6 @@ export function buildBrowserBundle({ config, cssText }) {
   }
 
   const onDocClick = (e) => {
-    if (quotaRefreshing) return;
     const t = e.target;
     if (!t || !t.closest) return;
     if (t.closest('#wl-metrics-pill') || t.closest('#wl-metrics-popover') || t.closest('#wl-quota-pill') || t.closest('#wl-quota-popover')) return;
@@ -592,9 +592,100 @@ export function buildBrowserBundle({ config, cssText }) {
 
   // 4b. Bottom-left Quota Pill & Hover Popover next to Settings (like ChatGPT)
   const QUOTA_KEY = 'wl_quota_snapshot_v1';
-  let quotaPinned = false;
   let quotaHideTimer = null;
   let quotaRefreshing = false;
+  let cachedQuotaRuntime = null;
+
+  function findQuotaRuntime() {
+    if (cachedQuotaRuntime && cachedQuotaRuntime.cloudCodeService && cachedQuotaRuntime.store) {
+      return cachedQuotaRuntime;
+    }
+    try {
+      const rootEl = document.getElementById('root');
+      if (!rootEl) return cachedQuotaRuntime;
+      const rk = Object.keys(rootEl).find((k) => k.startsWith('__reactContainer') || k.startsWith('__reactFiber'));
+      if (!rk || !rootEl[rk]) return cachedQuotaRuntime;
+      let cloudCodeService = cachedQuotaRuntime?.cloudCodeService || null;
+      let store = cachedQuotaRuntime?.store || null;
+      const stack = [rootEl[rk]];
+      let steps = 0;
+      while (stack.length && steps < 400) {
+        const f = stack.pop();
+        if (!f) continue;
+        steps++;
+        const v = f.memoizedProps && f.memoizedProps.value;
+        if (!cloudCodeService && v && v.core && v.core.cloudCodeService && typeof v.core.cloudCodeService.retrieveUserQuotaSummary === 'function') {
+          cloudCodeService = v.core.cloudCodeService;
+        }
+        if (!store && v && v.store && typeof v.store.getState === 'function') {
+          try {
+            if (v.store.getState()?.modelQuotaApi) store = v.store;
+          } catch {}
+        }
+        if (cloudCodeService && store) break;
+        if (f.child) stack.push(f.child);
+        if (f.sibling) stack.push(f.sibling);
+      }
+      if (cloudCodeService || store) {
+        cachedQuotaRuntime = { cloudCodeService, store };
+      }
+    } catch {}
+    return cachedQuotaRuntime;
+  }
+
+  function formatResetDurationEs(resetSec) {
+    const diffSec = Math.round(Number(resetSec) - Date.now() / 1000);
+    if (!Number.isFinite(diffSec) || diffSec <= 0) return '';
+    const totalMins = Math.floor(diffSec / 60);
+    const days = Math.floor(totalMins / (60 * 24));
+    const hours = Math.floor((totalMins % (60 * 24)) / 60);
+    const mins = totalMins % 60;
+    if (days > 0) return 'Reinicia en ' + days + 'd ' + hours + 'h';
+    if (hours > 0) return 'Reinicia en ' + hours + 'h ' + mins + 'm';
+    return 'Reinicia en ' + Math.max(1, mins) + 'm';
+  }
+
+  function normalizeQuotaGroups(rawGroups) {
+    if (!Array.isArray(rawGroups) || rawGroups.length === 0) return null;
+    const cleanGroups = [];
+    for (const g of rawGroups) {
+      if (!g) continue;
+      const rows = [];
+      for (const b of (g.buckets || [])) {
+        if (!b || b.disabled) continue;
+        const frac = b.remaining && b.remaining.case === 'remainingFraction'
+          ? Number(b.remaining.value)
+          : (typeof b.remainingFraction === 'number' ? b.remainingFraction : NaN);
+        if (!Number.isFinite(frac)) continue;
+        const pctLeft = Math.max(0, Math.min(100, Math.round(frac * 100)));
+        const rawKind = String(b.window || b.displayName || '');
+        const label = /weekly/i.test(rawKind)
+          ? 'Weekly limit'
+          : /5h|five/i.test(rawKind)
+            ? '5h limit'
+            : (b.displayName || b.window || 'Límite');
+        const resets = pctLeft < 100 && b.resetTime && b.resetTime.seconds != null
+          ? formatResetDurationEs(Number(b.resetTime.seconds))
+          : '';
+        rows.push({ label, pctLeft, resets });
+      }
+      if (rows.length > 0) {
+        cleanGroups.push({ name: g.displayName || 'Cuota', rows });
+      }
+    }
+    if (cleanGroups.length === 0) return null;
+    return { updatedAt: Date.now(), groups: cleanGroups };
+  }
+
+  function readQuotaFromStore() {
+    try {
+      const rt = findQuotaRuntime();
+      const rawGroups = rt?.store?.getState?.()?.modelQuotaApi?.queries?.all?.data?.groups;
+      return normalizeQuotaGroups(rawGroups);
+    } catch {
+      return null;
+    }
+  }
 
   function loadQuotaSnapshot() {
     try {
@@ -719,7 +810,7 @@ export function buildBrowserBundle({ config, cssText }) {
         if (quotaHideTimer) { clearTimeout(quotaHideTimer); quotaHideTimer = null; }
       });
       pop.addEventListener('mouseleave', () => {
-        if (!quotaPinned) scheduleHideQuotaPopover();
+        scheduleHideQuotaPopover();
       });
     }
     return pop;
@@ -739,25 +830,26 @@ export function buildBrowserBundle({ config, cssText }) {
     closePopover();
     const pop = ensureQuotaPopover();
     if (!pop) return;
-    const snap = loadQuotaSnapshot();
-    const needRefresh = allowRefresh && (!snap || Date.now() - lastQuotaProbeAt > 15000);
-    pop.innerHTML = renderQuotaPopoverHtml(snap, needRefresh);
+    const storeSnap = readQuotaFromStore();
+    if (storeSnap) saveQuotaSnapshot(storeSnap);
+    const snap = storeSnap || loadQuotaSnapshot();
+    const needRefresh = allowRefresh && (!snap || Date.now() - lastQuotaProbeAt > 5000);
+    pop.innerHTML = renderQuotaPopoverHtml(snap, !snap && needRefresh);
     positionQuotaPopover(pill, pop);
     pop.setAttribute('data-visible', '1');
     if (needRefresh) {
-      refreshQuotaFromNativeMenu(pill);
+      refreshQuotaLive(pill);
     }
   }
 
   function scheduleHideQuotaPopover() {
     if (quotaHideTimer) clearTimeout(quotaHideTimer);
     quotaHideTimer = setTimeout(() => {
-      if (!quotaPinned) closeQuotaPopover();
+      closeQuotaPopover();
     }, 170);
   }
 
   function closeQuotaPopover() {
-    quotaPinned = false;
     const pop = document.getElementById('wl-quota-popover');
     if (pop) pop.removeAttribute('data-visible');
   }
@@ -783,59 +875,39 @@ export function buildBrowserBundle({ config, cssText }) {
     return null;
   }
 
-  function refreshQuotaFromNativeMenu(pill) {
+  async function refreshQuotaLive(pill) {
     if (quotaRefreshing) return;
-    if (document.querySelector('[role="menu"]')) return;
-    const modelTrig = document.querySelector('[data-testid="model-selector-trigger"]');
-    if (!modelTrig) return;
-    quotaRefreshing = true;
-    lastQuotaProbeAt = Date.now();
-    root.setAttribute('data-wl-quota-probe', '1');
-    const wasOpen = modelTrig.getAttribute('aria-expanded') === 'true';
-    if (!wasOpen) modelTrig.click();
-    let tries = 0;
-    let clickedUsage = false;
-    const poll = setInterval(() => {
-      tries++;
-      if (!clickedUsage) {
-        const usageItem =
-          document.querySelector('[data-wl-view-usage="1"]') ||
-          Array.from(document.querySelectorAll('[role="menuitem"], [role="menu"] button')).find((el) =>
-            /view\\s*usage/i.test((el.textContent || '').trim())
-          );
-        if (usageItem) {
-          clickedUsage = true;
-          try {
-            usageItem.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }));
-            usageItem.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
-            usageItem.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-            usageItem.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-            usageItem.click();
-          } catch {}
+    const rt = findQuotaRuntime();
+    if (!rt || !rt.cloudCodeService || typeof rt.cloudCodeService.retrieveUserQuotaSummary !== 'function') {
+      const fallbackSnap = readQuotaFromStore();
+      if (fallbackSnap) {
+        saveQuotaSnapshot(fallbackSnap);
+        const qPop = document.getElementById('wl-quota-popover');
+        if (qPop && qPop.getAttribute('data-visible') === '1') {
+          qPop.innerHTML = renderQuotaPopoverHtml(fallbackSnap, false);
+          if (pill && pill.isConnected) positionQuotaPopover(pill, qPop);
         }
       }
-      const snap = captureQuotaFromDom();
-      if (snap || tries >= 14) {
-        clearInterval(poll);
-        try {
-          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        } catch {}
-        setTimeout(() => {
-          root.removeAttribute('data-wl-quota-probe');
-          quotaRefreshing = false;
-          const qPop = document.getElementById('wl-quota-popover');
-          if (qPop && qPop.getAttribute('data-visible') === '1') {
-            qPop.innerHTML = renderQuotaPopoverHtml(snap || loadQuotaSnapshot(), false);
-            if (pill && pill.isConnected) positionQuotaPopover(pill, qPop);
-          }
-        }, 50);
+      return;
+    }
+    quotaRefreshing = true;
+    lastQuotaProbeAt = Date.now();
+    let snap = null;
+    try {
+      const res = await rt.cloudCodeService.retrieveUserQuotaSummary(true);
+      const rawGroups = (res && res.response && res.response.groups) || (res && res.groups) || [];
+      snap = normalizeQuotaGroups(rawGroups) || readQuotaFromStore();
+      if (snap) saveQuotaSnapshot(snap);
+    } catch {
+      snap = readQuotaFromStore();
+    } finally {
+      quotaRefreshing = false;
+      const qPop = document.getElementById('wl-quota-popover');
+      if (qPop && qPop.getAttribute('data-visible') === '1') {
+        qPop.innerHTML = renderQuotaPopoverHtml(snap || loadQuotaSnapshot(), false);
+        if (pill && pill.isConnected) positionQuotaPopover(pill, qPop);
       }
-    }, 90);
-    cleanups.push(() => {
-      clearInterval(poll);
-      root.removeAttribute('data-wl-quota-probe');
-    });
+    }
   }
 
   function mountQuotaPill() {
@@ -853,28 +925,21 @@ export function buildBrowserBundle({ config, cssText }) {
     }
     let pill = existing;
     if (!pill) {
-      pill = document.createElement('button');
-      pill.type = 'button';
+      pill = document.createElement('div');
       pill.id = 'wl-quota-pill';
       pill.className = 'wl-quota-pill';
+      pill.setAttribute('role', 'status');
+      pill.setAttribute('aria-label', 'Cuota restante');
       pill.title = 'Cuota restante';
       pill.innerHTML = renderQuotaPillHtml(loadQuotaSnapshot());
       pill.addEventListener('mouseenter', () => showQuotaPopover(pill, true));
-      pill.addEventListener('mouseleave', () => {
-        if (!quotaPinned) scheduleHideQuotaPopover();
-      });
-      pill.addEventListener('click', (e) => {
+      pill.addEventListener('mouseleave', () => scheduleHideQuotaPopover());
+      const swallow = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const pop = ensureQuotaPopover();
-        const visible = pop && pop.getAttribute('data-visible') === '1';
-        if (visible && quotaPinned) {
-          closeQuotaPopover();
-        } else {
-          quotaPinned = true;
-          showQuotaPopover(pill, false);
-        }
-      });
+      };
+      pill.addEventListener('mousedown', swallow);
+      pill.addEventListener('click', swallow);
     }
     settingsRow.appendChild(pill);
   }
