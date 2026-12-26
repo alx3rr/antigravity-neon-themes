@@ -60,11 +60,7 @@ export function saveConfig(cfg) {
   return normalized;
 }
 
-export function getDevToolsPortInfo() {
-  const candidates = [];
-  const envPort = Number(process.env.WORLDLINE_CDP_PORT || 0);
-  if (envPort > 0) candidates.push({ port: envPort, mtimeMs: 0, isFilePort: false });
-
+export function getAntigravityUserDataDirs() {
   const userDataDirs = [];
   if (process.platform === 'win32') {
     const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
@@ -74,15 +70,24 @@ export function getDevToolsPortInfo() {
   } else {
     userDataDirs.push(path.join(os.homedir(), '.config', 'Antigravity'));
   }
+  return userDataDirs;
+}
 
-  for (const dir of userDataDirs) {
+export function getDevToolsPortInfo() {
+  const candidates = [];
+  const envPort = Number(process.env.WORLDLINE_CDP_PORT || 0);
+  if (envPort > 0) candidates.push({ port: envPort, mtimeMs: 0, isFilePort: false, browserWsPath: '' });
+
+  for (const dir of getAntigravityUserDataDirs()) {
     const portFile = path.join(dir, 'DevToolsActivePort');
     try {
       const st = fs.statSync(portFile);
-      const text = fs.readFileSync(portFile, 'utf8');
-      const firstLine = Number(String(text).split(/\r?\n/)[0].trim());
+      const lines = String(fs.readFileSync(portFile, 'utf8')).split(/\r?\n/);
+      const firstLine = Number((lines[0] || '').trim());
+      const secondLine = String(lines[1] || '').trim();
+      const browserWsPath = secondLine.startsWith('/') ? secondLine : '';
       if (firstLine > 0 && firstLine < 65536 && !candidates.some((c) => c.port === firstLine)) {
-        candidates.push({ port: firstLine, mtimeMs: st.mtimeMs, isFilePort: true });
+        candidates.push({ port: firstLine, mtimeMs: st.mtimeMs, isFilePort: true, browserWsPath });
       }
     } catch {}
   }
@@ -96,7 +101,7 @@ export function getDevToolsPortCandidates() {
 
 export async function discoverAntigravityTargets(deadPortState = null) {
   const candidates = getDevToolsPortInfo();
-  for (const { port, mtimeMs, isFilePort } of candidates) {
+  for (const { port, mtimeMs, isFilePort, browserWsPath } of candidates) {
     if (
       deadPortState &&
       isFilePort &&
@@ -121,21 +126,30 @@ export async function discoverAntigravityTargets(deadPortState = null) {
           !String(t.url || '').startsWith('chrome-extension://') &&
           !String(t.url || '').startsWith('data:')
       );
-      if (pages.length > 0) {
+      const splashTargets = list.filter(
+        (t) =>
+          t &&
+          t.type === 'page' &&
+          t.webSocketDebuggerUrl &&
+          String(t.url || '').startsWith('data:text/html') &&
+          String(t.url || '').includes('agy-loading.invalid')
+      );
+      const browserWsUrl = browserWsPath ? `ws://127.0.0.1:${port}${browserWsPath}` : null;
+      if (pages.length > 0 || splashTargets.length > 0 || browserWsUrl) {
         if (deadPortState) {
           deadPortState.port = 0;
           deadPortState.mtimeMs = 0;
         }
-        return { port, targets: pages };
+        return { port, browserWsUrl, targets: pages, splashTargets };
       }
     } catch {
-      if (deadPortState && isFilePort) {
+      if (deadPortState && isFilePort && Date.now() - mtimeMs >= 10_000) {
         deadPortState.port = port;
         deadPortState.mtimeMs = mtimeMs;
       }
     }
   }
-  return { port: null, targets: [] };
+  return { port: null, browserWsUrl: null, targets: [], splashTargets: [] };
 }
 
 class CdpSession {
@@ -148,6 +162,7 @@ class CdpSession {
     this.closed = false;
     this.cascadeId = '';
     this.lastMetricsSig = '';
+    this.newDocScriptId = null;
   }
 
   connect() {
@@ -157,9 +172,12 @@ class CdpSession {
 
       ws.addEventListener('open', async () => {
         try {
-          await this.send('Runtime.enable');
-          await this.send('Runtime.addBinding', { name: '__wlUpdateConfig' });
-          await this.send('Runtime.addBinding', { name: '__wlRequestMetrics' });
+          await Promise.all([
+            this.send('Runtime.enable'),
+            this.send('Runtime.addBinding', { name: '__wlUpdateConfig' }),
+            this.send('Runtime.addBinding', { name: '__wlRequestMetrics' }),
+            this.send('Page.enable').catch(() => {})
+          ]);
           resolve();
         } catch (err) {
           reject(err);
@@ -226,12 +244,54 @@ class CdpSession {
     });
   }
 
+  async setNewDocumentScript(source) {
+    if (this.newDocScriptId) {
+      try {
+        await this.send('Page.removeScriptToEvaluateOnNewDocument', {
+          identifier: this.newDocScriptId
+        });
+      } catch {}
+      this.newDocScriptId = null;
+    }
+    try {
+      const res = await this.send('Page.addScriptToEvaluateOnNewDocument', { source });
+      this.newDocScriptId = res?.identifier || null;
+    } catch {}
+  }
+
   close() {
     this.closed = true;
     try {
       this.ws?.close();
     } catch {}
   }
+}
+
+function buildFastCssScript(config, cssText) {
+  const payload = JSON.stringify({
+    enabled: config.enabled !== false,
+    preset: config.preset || DEFAULT_CONFIG.preset,
+    cssText: cssText || ''
+  });
+  return `((p) => {
+  if (window.top !== window) return;
+  const root = document.documentElement;
+  if (!root) return;
+  let st = document.getElementById('wl-theme-style');
+  if (!st) {
+    st = document.createElement('style');
+    st.id = 'wl-theme-style';
+    (document.head || root).appendChild(st);
+  }
+  if (st.textContent !== p.cssText) st.textContent = p.cssText;
+  if (p.enabled) {
+    root.setAttribute('data-wl-active', '1');
+    root.setAttribute('data-wl-preset', p.preset);
+  } else {
+    root.removeAttribute('data-wl-active');
+    root.removeAttribute('data-wl-preset');
+  }
+})(${payload});`;
 }
 
 export async function injectDisabledOnce() {
@@ -258,20 +318,62 @@ async function runDaemon() {
   let config = loadConfig();
   const metricsService = createGeminiMetricsService(getConversationsDir());
   const sessions = new Map();
+  const styledSplashIds = new Set();
   const deadPortState = { port: 0, mtimeMs: 0 };
   let cachedScriptKey = '';
-  let cachedScript = '';
+  let cachedScripts = null;
   let isSyncing = false;
+  let syncRequested = false;
   let targetTimer = null;
+  let watchDebounceTimer = null;
+  let burstUntil = 0;
+  let browserWs = null;
+  let browserWsUrlActive = '';
+  let browserSeq = 1;
+  const fsWatchers = [];
   let stopping = false;
 
-  function buildCurrentScript() {
+  function buildCurrentScripts() {
     const key = JSON.stringify(config);
-    if (cachedScript && key === cachedScriptKey) return cachedScript;
+    if (cachedScripts && key === cachedScriptKey) return cachedScripts;
     const cssText = buildThemeCss(config);
-    cachedScript = buildBrowserBundle({ config, cssText });
+    cachedScripts = {
+      cssText,
+      fastCssScript: buildFastCssScript(config, cssText),
+      fullScript: buildBrowserBundle({ config, cssText })
+    };
     cachedScriptKey = key;
-    return cachedScript;
+    return cachedScripts;
+  }
+
+  // Pre-compile scripts on daemon startup so first attach injects immediately
+  buildCurrentScripts();
+
+  async function styleSplashTarget(target) {
+    if (!config.enabled || !target?.webSocketDebuggerUrl || styledSplashIds.has(target.id)) return;
+    styledSplashIds.add(target.id);
+    const wl = WORLDLINES[config.preset] || WORLDLINES[DEFAULT_CONFIG.preset];
+    const bgGradient = wl?.vars?.['--wl-bg-gradient'] || '';
+    if (!bgGradient) return;
+    let ws;
+    try {
+      ws = new WebSocket(target.webSocketDebuggerUrl);
+      await new Promise((resolve, reject) => {
+        ws.addEventListener('open', resolve, { once: true });
+        ws.addEventListener('error', reject, { once: true });
+      });
+      const expr = `(() => {
+        const bg = ${JSON.stringify(bgGradient)};
+        if (document.documentElement) document.documentElement.style.background = bg;
+        if (document.body) document.body.style.background = bg;
+      })()`;
+      ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: expr, silent: true } }));
+      await new Promise((r) => setTimeout(r, 40));
+    } catch {
+      styledSplashIds.delete(target.id);
+    } finally {
+      try { ws?.close(); } catch {}
+    }
   }
 
   async function pushMetrics(sess) {
@@ -300,11 +402,14 @@ async function runDaemon() {
   }
 
   async function injectAll() {
-    const script = buildCurrentScript();
+    const { fullScript } = buildCurrentScripts();
     for (const sess of sessions.values()) {
       if (sess.closed) continue;
       try {
-        await sess.evalJs(script);
+        await Promise.all([
+          sess.setNewDocumentScript(fullScript),
+          sess.evalJs(fullScript)
+        ]);
         sess.lastMetricsSig = '';
         sess.lastPayloadRef = null;
         await pushMetrics(sess);
@@ -320,13 +425,122 @@ async function runDaemon() {
     }, delayMs);
   }
 
+  function triggerFastSync() {
+    if (stopping) return;
+    if (isSyncing) {
+      syncRequested = true;
+      return;
+    }
+    if (targetTimer) {
+      clearTimeout(targetTimer);
+      targetTimer = null;
+    }
+    syncTargets().catch(() => {});
+  }
+
+  function connectBrowserWatcher(browserWsUrl) {
+    if (stopping || !browserWsUrl) return;
+    if (browserWs && browserWsUrlActive === browserWsUrl && browserWs.readyState <= WebSocket.OPEN) return;
+    if (browserWs) {
+      try { browserWs.close(); } catch {}
+      browserWs = null;
+      browserWsUrlActive = '';
+    }
+    try {
+      const ws = new WebSocket(browserWsUrl);
+      browserWs = ws;
+      browserWsUrlActive = browserWsUrl;
+
+      ws.addEventListener('open', () => {
+        try {
+          ws.send(JSON.stringify({
+            id: browserSeq++,
+            method: 'Target.setDiscoverTargets',
+            params: { discover: true }
+          }));
+        } catch {}
+      });
+
+      ws.addEventListener('message', (ev) => {
+        let msg;
+        try {
+          msg = JSON.parse(String(ev.data));
+        } catch {
+          return;
+        }
+        if ((msg.method === 'Target.targetCreated' || msg.method === 'Target.targetInfoChanged') && msg.params?.targetInfo) {
+          const info = msg.params.targetInfo;
+          const url = String(info.url || '');
+          if (
+            info.type === 'page' &&
+            !sessions.has(info.targetId) &&
+            url &&
+            !url.startsWith('devtools://') &&
+            !url.startsWith('chrome-extension://') &&
+            url !== 'about:blank'
+          ) {
+            triggerFastSync();
+          }
+        }
+      });
+
+      ws.addEventListener('close', () => {
+        if (browserWs === ws) {
+          browserWs = null;
+          browserWsUrlActive = '';
+          styledSplashIds.clear();
+          deadPortState.port = 0;
+          deadPortState.mtimeMs = 0;
+          scheduleNextSync(1000);
+        }
+      });
+
+      ws.addEventListener('error', () => {});
+    } catch {
+      browserWs = null;
+      browserWsUrlActive = '';
+    }
+  }
+
+  function setupPortWatchers() {
+    for (const dir of getAntigravityUserDataDirs()) {
+      if (!fs.existsSync(dir)) continue;
+      try {
+        const watcher = fs.watch(dir, { persistent: false }, (_event, filename) => {
+          if (stopping) return;
+          if (filename && String(filename).toLowerCase() !== 'devtoolsactiveport') return;
+          deadPortState.port = 0;
+          deadPortState.mtimeMs = 0;
+          burstUntil = Date.now() + 6000;
+          if (watchDebounceTimer) clearTimeout(watchDebounceTimer);
+          watchDebounceTimer = setTimeout(() => {
+            watchDebounceTimer = null;
+            triggerFastSync();
+          }, 25);
+        });
+        watcher.on('error', () => {});
+        fsWatchers.push(watcher);
+      } catch {}
+    }
+  }
+
   async function syncTargets() {
     if (stopping || isSyncing) return;
     isSyncing = true;
+    syncRequested = false;
     try {
-      const { targets } = await discoverAntigravityTargets(deadPortState);
-      const activeIds = new Set(targets.map((t) => t.id));
+      const { browserWsUrl, targets, splashTargets } = await discoverAntigravityTargets(deadPortState);
+      if (browserWsUrl) {
+        connectBrowserWatcher(browserWsUrl);
+      }
 
+      if (splashTargets.length > 0 && config.enabled) {
+        for (const st of splashTargets) {
+          styleSplashTarget(st).catch(() => {});
+        }
+      }
+
+      const activeIds = new Set(targets.map((t) => t.id));
       for (const [id, sess] of sessions.entries()) {
         if (!activeIds.has(id) || sess.closed) {
           sess.close();
@@ -335,7 +549,7 @@ async function runDaemon() {
       }
 
       if (targets.length > 0) {
-        const script = buildCurrentScript();
+        const { fastCssScript, fullScript } = buildCurrentScripts();
         for (const target of targets) {
           if (sessions.has(target.id)) continue;
           const sess = new CdpSession(target, {
@@ -350,14 +564,19 @@ async function runDaemon() {
               sessions.delete(s.target.id);
               deadPortState.port = 0;
               deadPortState.mtimeMs = 0;
-              scheduleNextSync(1500);
+              burstUntil = Date.now() + 4000;
+              scheduleNextSync(400);
             }
           });
           try {
             await sess.connect();
             sessions.set(target.id, sess);
-            await sess.evalJs(script);
-            await pushMetrics(sess);
+            await Promise.all([
+              sess.evalJs(fastCssScript).catch(() => {}),
+              sess.setNewDocumentScript(fullScript).catch(() => {})
+            ]);
+            await sess.evalJs(fullScript);
+            pushMetrics(sess).catch(() => {});
           } catch {
             sess.close();
           }
@@ -365,10 +584,18 @@ async function runDaemon() {
       }
     } finally {
       isSyncing = false;
-      scheduleNextSync(sessions.size > 0 ? 12_000 : 4000);
+      if (syncRequested && !stopping) {
+        syncRequested = false;
+        scheduleNextSync(0);
+      } else if (sessions.size === 0 && Date.now() < burstUntil) {
+        scheduleNextSync(120);
+      } else {
+        scheduleNextSync(sessions.size > 0 ? 30_000 : 4000);
+      }
     }
   }
 
+  setupPortWatchers();
   await syncTargets();
 
   const metricsInterval = setInterval(() => {
@@ -381,7 +608,12 @@ async function runDaemon() {
   const shutdown = () => {
     stopping = true;
     if (targetTimer) clearTimeout(targetTimer);
+    if (watchDebounceTimer) clearTimeout(watchDebounceTimer);
     clearInterval(metricsInterval);
+    for (const w of fsWatchers) {
+      try { w.close(); } catch {}
+    }
+    try { browserWs?.close(); } catch {}
     for (const sess of sessions.values()) sess.close();
     try {
       const curPid = fs.readFileSync(getPidPath(), 'utf8').trim();
