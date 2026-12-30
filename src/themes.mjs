@@ -732,6 +732,12 @@ html[data-wl-active="1"] [data-testid="conversation-row-sidebar"]:has([data-test
 html[data-wl-active="1"] [data-testid="conversation-row-sidebar"] [data-testid="status-loading-spinner"] [data-agent-state-dot] {
   display: none !important;
 }
+html[data-wl-active="1"] [data-testid="conversation-row-sidebar"] .agy-row-status,
+html[data-wl-active="1"] [data-testid="conversation-row-sidebar"]:hover .agy-row-status,
+html[data-wl-active="1"] [data-testid="conversation-row-sidebar"]:focus-within .agy-row-status {
+  opacity: 1 !important;
+  visibility: visible !important;
+}
 html[data-wl-active="1"] [data-testid="conversation-row-sidebar"] [data-testid="status-loading-spinner"] {
   display: inline-block !important;
   opacity: 1 !important;
@@ -746,6 +752,56 @@ html[data-wl-active="1"] [data-testid="conversation-row-sidebar"] [data-testid="
   animation: wl-orbit-spin 0.8s linear infinite !important;
   position: relative !important;
   z-index: 2 !important;
+}
+
+/* Full-window top activity bar — visible only while any agent is working */
+@keyframes wl-top-beam {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(320%); }
+}
+#wl-top-activity-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  z-index: 999998;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  background: color-mix(in srgb, var(--wl-accent-2, var(--wl-accent)) 14%, transparent);
+  transition: opacity 0.25s ease;
+}
+#wl-top-activity-bar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 34%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--wl-accent) 32%,
+    var(--wl-accent-2, var(--wl-accent)) 68%,
+    transparent 100%
+  );
+  box-shadow: 0 0 12px var(--wl-accent-2, var(--wl-accent)), 0 0 6px var(--wl-accent);
+  animation: wl-top-beam 1.55s linear infinite;
+  animation-play-state: paused;
+}
+html[data-wl-active="1"]:has([data-testid="conversation-row-sidebar"] [data-testid="status-loading-spinner"]) #wl-top-activity-bar,
+html[data-wl-active="1"]:has([data-testid="input-cancel-button"]) #wl-top-activity-bar,
+html[data-wl-active="1"][data-wl-running="1"] #wl-top-activity-bar {
+  opacity: 1;
+}
+html[data-wl-active="1"]:has([data-testid="conversation-row-sidebar"] [data-testid="status-loading-spinner"]) #wl-top-activity-bar::after,
+html[data-wl-active="1"]:has([data-testid="input-cancel-button"]) #wl-top-activity-bar::after,
+html[data-wl-active="1"][data-wl-running="1"] #wl-top-activity-bar::after {
+  animation-play-state: running;
+}
+html:not([data-wl-active="1"]) #wl-top-activity-bar {
+  display: none !important;
 }
 
 /* =====================================================================

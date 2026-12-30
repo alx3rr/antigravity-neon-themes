@@ -47,7 +47,7 @@ export function buildBrowserBundle({ config, cssText }) {
 
   // Remove stale Settings & Metrics nodes so updated layout and listeners mount cleanly
   try {
-    for (const oldId of ['wl-settings-nav-btn', 'wl-settings-pane', 'wl-metrics-pill', 'wl-metrics-popover', 'wl-quota-pill', 'wl-quota-popover']) {
+    for (const oldId of ['wl-settings-nav-btn', 'wl-settings-pane', 'wl-metrics-pill', 'wl-metrics-popover', 'wl-quota-pill', 'wl-quota-popover', 'wl-top-activity-bar']) {
       const el = document.getElementById(oldId);
       if (el) el.remove();
     }
@@ -89,7 +89,7 @@ export function buildBrowserBundle({ config, cssText }) {
     root.removeAttribute('data-wl-running');
     root.removeAttribute('data-wl-doc-hidden');
     root.removeAttribute('data-wl-quota-probe');
-    for (const id of ['wl-metrics-pill', 'wl-metrics-popover', 'wl-quota-pill', 'wl-quota-popover']) {
+    for (const id of ['wl-metrics-pill', 'wl-metrics-popover', 'wl-quota-pill', 'wl-quota-popover', 'wl-top-activity-bar']) {
       const el = document.getElementById(id);
       if (el) el.remove();
     }
@@ -1265,6 +1265,17 @@ export function buildBrowserBundle({ config, cssText }) {
     }
   };
 
+  function mountTopActivityBar() {
+    if (!document.body) return;
+    let bar = document.getElementById('wl-top-activity-bar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'wl-top-activity-bar';
+      bar.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(bar);
+    }
+  }
+
   const tick = (force = false) => {
     if (!force && document.hidden) return;
     mountSettingsEntry();
@@ -1273,6 +1284,7 @@ export function buildBrowserBundle({ config, cssText }) {
     tagModelElements();
     mountMetricsPill();
     mountQuotaPill();
+    mountTopActivityBar();
     syncConversationMetrics();
   };
 
