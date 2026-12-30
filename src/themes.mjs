@@ -853,31 +853,25 @@ html[data-wl-active="1"] [data-testid="conversation-row-sidebar"] [data-testid="
   z-index: 2 !important;
 }
 
-/* Project color coding in sidebar */
-html[data-wl-active="1"] [data-testid="project-header-container"][data-wl-proj="1"] {
-  box-shadow: inset 2.5px 0 0 var(--wl-proj-color) !important;
-  border-radius: 6px !important;
-}
-html[data-wl-active="1"] [data-testid="project-header-container"][data-wl-proj="1"] [data-testid="project-header-icon"] {
+/* Project color coding in sidebar (never override position on virtualized rows) */
+html[data-wl-active="1"] [data-testid="project-header-container"][data-wl-proj="1"] [data-testid="project-header-icon"],
+html[data-wl-active="1"] [data-testid="project-header-container"][data-wl-proj="1"] [data-testid="project-header-icon"] svg {
   color: var(--wl-proj-color) !important;
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--wl-proj-color) 55%, transparent));
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--wl-proj-color) 55%, transparent)) !important;
 }
 html[data-wl-active="1"] [data-testid="project-header-container"][data-wl-proj="1"] [data-testid="project-header-name"] {
-  color: color-mix(in srgb, var(--wl-proj-color) 24%, var(--wl-text)) !important;
+  color: color-mix(in srgb, var(--wl-proj-color) 28%, var(--wl-text)) !important;
   font-weight: 600 !important;
-}
-html[data-wl-active="1"] [data-wl-proj-child="1"] {
-  position: relative !important;
 }
 html[data-wl-active="1"] [data-wl-proj-child="1"]::before {
   content: '';
   position: absolute;
-  left: 9px;
-  top: 3px;
-  bottom: 3px;
+  left: 11px;
+  top: 4px;
+  bottom: 4px;
   width: 2px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--wl-proj-color) 55%, transparent);
+  background: color-mix(in srgb, var(--wl-proj-color) 58%, transparent);
   pointer-events: none;
   transition: background 0.16s ease, box-shadow 0.16s ease;
 }

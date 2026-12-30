@@ -1301,7 +1301,10 @@ export function buildBrowserBundle({ config, cssText }) {
       if (!listHost) return;
       const used = new Set();
       let currentColor = null;
-      for (const child of listHost.children) {
+      const ordered = Array.from(listHost.children)
+        .filter((el) => el && el.nodeType === 1)
+        .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+      for (const child of ordered) {
         if (!child || child.nodeType !== 1) continue;
         const projHeader = child.querySelector('[data-testid="project-header-container"]');
         if (projHeader) {
