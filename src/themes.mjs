@@ -687,6 +687,67 @@ html[data-wl-active="1"] ::-webkit-scrollbar-thumb:hover {
 
 ${presetExtra}
 
+/* Sidebar running conversation — orbital neon spinner + subtle light shimmer (Option C) */
+@keyframes wl-row-shimmer {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(210%); }
+}
+@keyframes wl-orbit-spin {
+  to { transform: rotate(360deg); }
+}
+
+html[data-wl-active="1"] [data-testid="conversation-row-sidebar"]:has([data-testid="status-loading-spinner"]) {
+  position: relative !important;
+  overflow: hidden !important;
+  border-radius: 10px !important;
+}
+html[data-wl-active="1"] [data-testid="conversation-row-sidebar"]:not([data-selected="true"]):has([data-testid="status-loading-spinner"]) {
+  background: color-mix(in srgb, var(--wl-accent-2, var(--wl-accent)) 9%, rgba(255, 255, 255, 0.03)) !important;
+  border: 1px solid color-mix(in srgb, var(--wl-accent-2, var(--wl-accent)) 26%, transparent) !important;
+}
+html[data-wl-active="1"] [data-testid="conversation-row-sidebar"]:has([data-testid="status-loading-spinner"])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--wl-accent-2, var(--wl-accent)) 20%, transparent),
+    transparent
+  );
+  animation: wl-row-shimmer 2.1s linear infinite;
+}
+html[data-wl-active="1"] [data-testid="conversation-row-sidebar"]:has([data-testid="status-loading-spinner"]) > div {
+  position: relative;
+  z-index: 1;
+}
+html[data-wl-active="1"] [data-testid="conversation-row-sidebar"]:has([data-testid="status-loading-spinner"]) .text-secondary-foreground,
+html[data-wl-active="1"] [data-testid="conversation-row-sidebar"]:has([data-testid="status-loading-spinner"]) span.truncate {
+  color: var(--wl-text) !important;
+  font-weight: 500 !important;
+}
+html[data-wl-active="1"] [data-testid="conversation-row-sidebar"] [data-testid="status-loading-spinner"] [data-agent-state-dot] {
+  display: none !important;
+}
+html[data-wl-active="1"] [data-testid="conversation-row-sidebar"] [data-testid="status-loading-spinner"] {
+  display: inline-block !important;
+  opacity: 1 !important;
+  width: 14px !important;
+  height: 14px !important;
+  border-radius: 9999px !important;
+  box-sizing: border-box !important;
+  border: 2px solid color-mix(in srgb, var(--wl-accent-2, var(--wl-accent)) 22%, transparent) !important;
+  border-top-color: var(--wl-accent-2, var(--wl-accent)) !important;
+  border-right-color: var(--wl-accent) !important;
+  filter: drop-shadow(0 0 5px var(--wl-accent-2, var(--wl-accent))) !important;
+  animation: wl-orbit-spin 0.8s linear infinite !important;
+  position: relative !important;
+  z-index: 2 !important;
+}
+
 /* =====================================================================
  * Worldline Gemini Telemetry Pill & Hover Divergence Card
  * ===================================================================== */
