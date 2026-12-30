@@ -93,13 +93,18 @@ export function buildBrowserBundle({ config, cssText }) {
       const el = document.getElementById(id);
       if (el) el.remove();
     }
-    document.querySelectorAll('[data-wl-model], [data-wl-orch], [data-wl-effort], [data-wl-perm], [data-wl-view-usage], [data-wl-view-usage-label]').forEach((el) => {
+    document.querySelectorAll('[data-wl-model], [data-wl-orch], [data-wl-effort], [data-wl-perm], [data-wl-view-usage], [data-wl-view-usage-label], [data-wl-proj], [data-wl-proj-child], [data-wl-copied], [data-wl-copied-btn]').forEach((el) => {
       el.removeAttribute('data-wl-model');
       el.removeAttribute('data-wl-orch');
       el.removeAttribute('data-wl-effort');
       el.removeAttribute('data-wl-perm');
       el.removeAttribute('data-wl-view-usage');
       el.removeAttribute('data-wl-view-usage-label');
+      el.removeAttribute('data-wl-proj');
+      el.removeAttribute('data-wl-proj-child');
+      el.removeAttribute('data-wl-copied');
+      el.removeAttribute('data-wl-copied-btn');
+      if (el.style) el.style.removeProperty('--wl-proj-color');
       delete el.__wlSig;
     });
     document.querySelectorAll('svg[data-wl-logo-enhanced="1"]').forEach((svg) => {
@@ -1254,16 +1259,158 @@ export function buildBrowserBundle({ config, cssText }) {
     if (!isEnabled) return;
     const cid = getActiveCascadeId();
     if (cid !== window.__wl_last_cid) {
+      const hadPrev = Boolean(window.__wl_last_cid);
       window.__wl_last_cid = cid;
       latestMetrics = null;
       window.__wl_latest_metrics = null;
       const pop = document.getElementById('wl-metrics-popover');
       if (pop) pop.innerHTML = '';
+      if (hadPrev && cid) scheduleChatScrollToBottom();
       if (typeof window.__wlRequestMetrics === 'function') {
         try { window.__wlRequestMetrics(cid); } catch {}
       }
     }
   };
+
+  const PROJECT_COLORS = [
+    '#a855f7',
+    '#38bdf8',
+    '#34d399',
+    '#f59e0b',
+    '#f472b6',
+    '#818cf8',
+    '#2dd4bf',
+    '#fb923c'
+  ];
+
+  function hashProjectName(name) {
+    const s = String(name || '').trim().toLowerCase();
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) % PROJECT_COLORS.length;
+  }
+
+  function tagProjectColors() {
+    try {
+      const firstProj = document.querySelector('[data-testid="project-header-container"]');
+      if (!firstProj) return;
+      const listHost = firstProj.parentElement && firstProj.parentElement.parentElement;
+      if (!listHost) return;
+      const used = new Set();
+      let currentColor = null;
+      for (const child of listHost.children) {
+        if (!child || child.nodeType !== 1) continue;
+        const projHeader = child.querySelector('[data-testid="project-header-container"]');
+        if (projHeader) {
+          const nameEl = projHeader.querySelector('[data-testid="project-header-name"]');
+          const name = (nameEl && nameEl.textContent ? nameEl.textContent : projHeader.textContent || '').trim();
+          let idx = hashProjectName(name);
+          let color = PROJECT_COLORS[idx];
+          if (used.size < PROJECT_COLORS.length) {
+            while (used.has(color)) {
+              idx = (idx + 1) % PROJECT_COLORS.length;
+              color = PROJECT_COLORS[idx];
+            }
+          }
+          used.add(color);
+          currentColor = color;
+          projHeader.setAttribute('data-wl-proj', '1');
+          projHeader.style.setProperty('--wl-proj-color', color);
+          continue;
+        }
+        if (child.querySelector('[data-testid="section-header"]')) {
+          currentColor = null;
+          continue;
+        }
+        const row = child.querySelector('[data-testid="conversation-row-sidebar"]');
+        if (row) {
+          if (currentColor && /\\bpl-/.test(String(child.className || ''))) {
+            child.setAttribute('data-wl-proj-child', '1');
+            child.style.setProperty('--wl-proj-color', currentColor);
+          } else {
+            child.removeAttribute('data-wl-proj-child');
+            if (child.style) child.style.removeProperty('--wl-proj-color');
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // Neon flash when copying code blocks
+  const onCopyClick = (e) => {
+    if (!isEnabled || !e.target || !e.target.closest) return;
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const meta = (btn.getAttribute('aria-label') || '') + ' ' + (btn.getAttribute('title') || '') + ' ' + (btn.getAttribute('data-testid') || '');
+    const txt = (btn.textContent || '').trim();
+    if (!/copiar|copy/i.test(meta) && !/^(?:copiar|copy)$/i.test(txt)) return;
+    btn.setAttribute('data-wl-copied-btn', '1');
+    setTimeout(() => {
+      try { btn.removeAttribute('data-wl-copied-btn'); } catch {}
+    }, 1100);
+    let cur = btn.parentElement;
+    for (let i = 0; i < 4 && cur; i++, cur = cur.parentElement) {
+      const pre = cur.querySelector && cur.querySelector('pre');
+      if (pre) {
+        pre.setAttribute('data-wl-copied', '1');
+        setTimeout(() => {
+          try { pre.removeAttribute('data-wl-copied'); } catch {}
+        }, 950);
+        break;
+      }
+    }
+  };
+  document.addEventListener('click', onCopyClick, true);
+  cleanups.push(() => document.removeEventListener('click', onCopyClick, true));
+
+  // Auto-scroll assist when switching project conversations (Antigravity sometimes opens at scrollTop=0)
+  let scrollAssistTimer = 0;
+  let scrollAssistUntil = 0;
+  let userScrolledChat = false;
+
+  const stopScrollAssist = () => {
+    if (scrollAssistTimer) {
+      clearInterval(scrollAssistTimer);
+      scrollAssistTimer = 0;
+    }
+  };
+
+  const onUserScrollIntent = (e) => {
+    if (e.target && e.target.closest && e.target.closest('[data-testid="autoscroll-viewport"]')) {
+      userScrolledChat = true;
+      stopScrollAssist();
+    }
+  };
+  document.addEventListener('wheel', onUserScrollIntent, { passive: true, capture: true });
+  document.addEventListener('touchstart', onUserScrollIntent, { passive: true, capture: true });
+  document.addEventListener('pointerdown', onUserScrollIntent, { passive: true, capture: true });
+  cleanups.push(() => {
+    stopScrollAssist();
+    document.removeEventListener('wheel', onUserScrollIntent, true);
+    document.removeEventListener('touchstart', onUserScrollIntent, true);
+    document.removeEventListener('pointerdown', onUserScrollIntent, true);
+  });
+
+  function scheduleChatScrollToBottom() {
+    userScrolledChat = false;
+    scrollAssistUntil = Date.now() + 1400;
+    stopScrollAssist();
+    const step = () => {
+      if (userScrolledChat || Date.now() >= scrollAssistUntil) {
+        stopScrollAssist();
+        return;
+      }
+      const vp = document.querySelector('[data-testid="autoscroll-viewport"]');
+      if (vp && vp.scrollHeight > vp.clientHeight) {
+        vp.scrollTop = vp.scrollHeight;
+      }
+    };
+    step();
+    scrollAssistTimer = setInterval(step, 120);
+  }
 
   function mountTopActivityBar() {
     if (!document.body) return;
@@ -1282,6 +1429,7 @@ export function buildBrowserBundle({ config, cssText }) {
     if (!isEnabled) return;
     enhanceAntigravityLogo();
     tagModelElements();
+    tagProjectColors();
     mountMetricsPill();
     mountQuotaPill();
     mountTopActivityBar();
@@ -1299,12 +1447,15 @@ export function buildBrowserBundle({ config, cssText }) {
   let switchTimer = 0;
   const onSidebarChatSwitch = (e) => {
     if (!isEnabled || !e.target || !e.target.closest) return;
-    if (e.target.closest('[data-testid="conversation-row-sidebar"], [data-testid="app-icon-new-conversation-button"]')) {
+    const clickedRow = e.target.closest('[data-testid="conversation-row-sidebar"]');
+    if (clickedRow || e.target.closest('[data-testid="app-icon-new-conversation-button"]')) {
+      if (clickedRow) scheduleChatScrollToBottom();
       if (switchTimer) clearTimeout(switchTimer);
       switchTimer = setTimeout(() => {
         switchTimer = 0;
         syncConversationMetrics();
         mountMetricsPill();
+        tagProjectColors();
       }, 120);
     }
   };
