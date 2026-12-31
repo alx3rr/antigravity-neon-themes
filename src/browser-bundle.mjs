@@ -1122,7 +1122,9 @@ export function buildBrowserBundle({ config, cssText }) {
     }
 
     const navButtons = Array.from(dialog.querySelectorAll('button, a'));
-    const appearanceBtn = navButtons.find((b) => /^Appearance$/i.test((b.textContent || '').trim()));
+    const appearanceBtn =
+      dialog.querySelector('[data-testid="settings-nav-item-Appearance"]') ||
+      navButtons.find((b) => /^(?:Appearance|Aspecto|Apariencia)$/i.test((b.textContent || '').trim()));
     if (!appearanceBtn || !appearanceBtn.parentElement) return;
 
     const layout = findSettingsColumns(dialog, appearanceBtn);
@@ -1130,7 +1132,9 @@ export function buildBrowserBundle({ config, cssText }) {
     const { leftCol, rightCol } = layout;
 
     // Place the Worldline button cleanly right after "Browser" (or "Appearance" if not found)
-    const browserBtn = navButtons.find((b) => /^Browser$/i.test((b.textContent || '').trim()));
+    const browserBtn =
+      dialog.querySelector('[data-testid="settings-nav-item-Browser"]') ||
+      navButtons.find((b) => /^(?:Browser|Navegador)$/i.test((b.textContent || '').trim()));
     const navList = (browserBtn && browserBtn.parentElement) || appearanceBtn.parentElement;
 
     let btn = document.getElementById('wl-settings-nav-btn');
